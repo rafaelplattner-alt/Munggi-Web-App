@@ -37,6 +37,10 @@
                            /karten/ nur mit Code, keine Auskunft über den Server (/status, Startseite, Hilfsport)
      --karten <Ordner>     T537: Kartenpakete zum Abholen (/karten/index.json, /karten/<datei> mit Bereichsanfragen);
                            Standard: karten/ neben dem Skript
+     --drohne <Adresse>    T563: Drohnenbild – Adresse des Umsetzers (MediaMTX), z. B. http://192.168.1.20:8889. Der Server
+                           reicht nur den kurzen Abruf (/drohne/<Name>/whep: Angebot, Antwort, Abmeldung) an genau diese
+                           Adresse weiter, nur mit Einsatzcode; das Bild läuft danach direkt vom Umsetzer zum Gerät.
+                           Nicht im Betrieb --internet.
    (Hinweis: In der Windows-EXE ist derselbe Server eingebaut –
    dieses Skript braucht es nur für Browser-/PWA-Hosts oder Tests.)
    T432: Räume – ein Host für mehrere Teams/Det. Je Raum eigener Einsatzcode, eigene Teilnehmerliste, eigenes
@@ -274,6 +278,47 @@ function weltServe(sock, method, p, head){
   if (method === 'HEAD'){ sock.end(); return; }
   const rs = fs.createReadStream(f, { start, end }); rs.on('error', () => { try { sock.destroy(); } catch (e){} }); rs.pipe(sock);
 }
+/* T563: Drohnenbild – der Abruf beim Umsetzer (WHEP) wird weitergereicht. Die App kann ihn nicht immer selbst machen:
+   als Datei geöffnet verwirft der Browser die Antwort (Herkunft «null»), über https darf sie keinen http-Abruf machen.
+   Weitergereicht wird nur an die eine Adresse aus --drohne, nur POST und DELETE, nur mit Einsatzcode. */
+const DROHNE = (() => { if (!opt.drohne || INTERNET) return null; try { const u = new URL(String(opt.drohne)); return (u.protocol === 'http:' || u.protocol === 'https:') ? u : null; } catch (e){ return null; } })();
+const DROHNE_CORS = 'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Munggi-Code\r\nAccess-Control-Expose-Headers: Location\r\nAccess-Control-Allow-Methods: POST, DELETE, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\n';
+function drohneAntwort(sock, status, text){ try { sock.end(httpResponse(status, 'text/plain; charset=utf-8', text, DROHNE_CORS)); } catch (e){} }
+function drohneWeiter(sock, dr, body){
+  const m = /^\/drohne\/([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)\/whep(?:\/([A-Za-z0-9-]+))?$/.exec(dr.p);
+  if (!m || m[1].split('/').some(x => x === '.' || x === '..')) return drohneAntwort(sock, '404 Not Found', 'Nicht gefunden');
+  if (dr.method === 'POST' ? !!m[2] : !m[2]) return drohneAntwort(sock, '405 Method Not Allowed', 'nicht erlaubt');
+  const basis = DROHNE.pathname.replace(/\/+$/, '');
+  const lib = DROHNE.protocol === 'https:' ? require('https') : require('http');
+  const kopf = dr.method === 'POST' ? { 'Content-Type': 'application/sdp', 'Content-Length': body.length } : {};
+  const rq = lib.request({ protocol: DROHNE.protocol, hostname: DROHNE.hostname, port: DROHNE.port || (DROHNE.protocol === 'https:' ? 443 : 80), method: dr.method, path: basis + '/' + m[1] + '/whep' + (m[2] ? '/' + m[2] : ''), headers: kopf, timeout: 8000, rejectUnauthorized: false }, rs => {
+    const teile = []; let n = 0;
+    rs.on('data', c => { n += c.length; if (n <= 262144) teile.push(c); });
+    rs.on('end', () => {
+      let extra = DROHNE_CORS; const loc = rs.headers.location;
+      if (loc){ const id = /\/([A-Za-z0-9-]+)\/?$/.exec(String(loc).split('?')[0]); if (id) extra += 'Location: /drohne/' + m[1] + '/whep/' + id[1] + '\r\n'; }
+      try { sock.end(httpResponse(rs.statusCode + ' ' + (rs.statusMessage || ''), rs.headers['content-type'] || 'text/plain; charset=utf-8', Buffer.concat(teile), extra)); } catch (e){}
+    });
+    rs.on('error', () => drohneAntwort(sock, '502 Bad Gateway', 'Umsetzer nicht erreichbar'));
+  });
+  rq.on('timeout', () => { try { rq.destroy(new Error('Zeit')); } catch (e){} });
+  rq.on('error', () => drohneAntwort(sock, '502 Bad Gateway', 'Umsetzer nicht erreichbar'));
+  if (dr.method === 'POST') rq.write(body);
+  rq.end();
+}
+/* Kopf ist gelesen: Zutritt prüfen; bei POST auf den ganzen Inhalt warten (liefert das Wartende zurück oder null) */
+function drohneBeginn(sock, method, p, head, rest){
+  if (method === 'OPTIONS'){ sock.end(Buffer.from('HTTP/1.1 204 No Content\r\n' + DROHNE_CORS + 'Access-Control-Max-Age: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')); return null; }
+  if (!DROHNE){ drohneAntwort(sock, '501 Not Implemented', 'Drohnenbild nicht eingerichtet'); return null; }
+  const hm = /^x-munggi-code:\s*(\S+)/im.exec(head);
+  if (!hm || !codeOk(b64urlDec(hm[1]))){ drohneAntwort(sock, '403 Forbidden', 'Code fehlt'); return null; }
+  if (method !== 'POST' && method !== 'DELETE'){ drohneAntwort(sock, '405 Method Not Allowed', 'nicht erlaubt'); return null; }
+  const lm = /^content-length:\s*(\d+)/im.exec(head); const need = method === 'POST' ? (lm ? parseInt(lm[1], 10) : 0) : 0;
+  if (method === 'POST' && (!need || need > 60000)){ drohneAntwort(sock, '400 Bad Request', 'Angebot fehlt'); return null; }
+  const dr = { method, p, need };
+  if (rest.length >= need){ drohneWeiter(sock, dr, rest.slice(0, need)); return null; }
+  return dr;
+}
 /* T537: Kartenpakete zum Abholen – Liste und Dateien mit Bereichsanfragen (Fortsetzen nach Unterbruch) */
 const KARTEN_DIR = opt.karten ? path.resolve(opt.karten) : (opt['cert-dir'] ? path.join(opt['cert-dir'], 'karten') : path.join(HERE, 'karten'));
 function dateiServe(sock, method, p, head, dir, prefix, erlaubt){
@@ -384,11 +429,14 @@ function handleStream(sock, helper){
   let upgraded = false;
   let fragments = [];
   let fragBytes = 0;
+  let drohne = null, fertig = false;   /* T563 */
   const upgradeTimer = setTimeout(() => { if (!upgraded){ try { sock.destroy(); } catch (e) {} } }, UPGRADE_TIMEOUT);
   sock.on('data', chunk => {
     if (!upgraded && buf.length + chunk.length > 65536){ sock.destroy(); return; }
     buf = Buffer.concat([buf, chunk]);
     if (buf.length > MAX_FRAME + 65536){ sock.destroy(); return; }
+    if (drohne){ if (buf.length >= drohne.need){ const d = drohne; drohne = null; drohneWeiter(sock, d, buf.slice(0, d.need)); buf = Buffer.alloc(0); } return; }   /* T563: Inhalt des Abrufs vollständig? */
+    if (fertig) return;
     if (!upgraded){
       const idx = buf.indexOf('\r\n\r\n');
       if (idx === -1){ if (buf.length > 16384) sock.destroy(); return; }
@@ -409,6 +457,7 @@ function handleStream(sock, helper){
           if (p0 === '/karten' || p0.startsWith('/karten/')) dateiServe(sock, method, p0, head, KARTEN_DIR, '/karten/', /\.(kocoamap|pmtiles|mbtiles|tiff?|kmz)$/i); else weltServe(sock, method, p0, head);
           return;
         }
+        if (!helper && p0.startsWith('/drohne/')){ clearTimeout(upgradeTimer); drohne = drohneBeginn(sock, method, p0, head, buf); if (!drohne) fertig = true; else setTimeout(() => { if (drohne){ drohne = null; fertig = true; drohneAntwort(sock, '408 Request Timeout', 'Angebot unvollständig'); } }, 8000); return; }   /* T563 */
         if (method !== 'GET' && method !== 'HEAD'){ sock.end(httpResponse('405 Method Not Allowed', 'text/plain', 'nur GET')); return; }
         sock.end(staticResponse(url, helper)); return;
       }
@@ -435,7 +484,7 @@ function handleStream(sock, helper){
       try { sock.setKeepAlive(true, 30000); } catch (e) {}   /* T310: tote Mobilfunk-Verbindungen erkennen */
       clients.add(sock); sock.room = room; room.clients.add(sock); sock.lead = !!(LEAD && lead === LEAD);
       console.log(new Date().toISOString(), '+ Teilnehmer verbunden' + (sock.encrypted ? ' (wss)' : ' (ws)') + ' · Raum «' + room.code + '» (' + room.clients.size + ' im Raum, ' + clients.size + ' gesamt)' + (sock.lead ? ' · Leitung' : ''));
-      sendText(sock, JSON.stringify({ t: 'relay', v: 4, hold: 1, enc: INTERNET ? 1 : 0, room: room.code, name: room.name, n: room.clients.size, hasSnap: !!room.snap, snapAt: room.snapAt, allow: { d2t: room.d2t, t2d: room.t2d }, lead: sock.lead, open: OPEN, rooms: rooms.size }));
+      sendText(sock, JSON.stringify({ t: 'relay', v: 4, hold: 1, drohne: DROHNE ? 1 : 0, enc: INTERNET ? 1 : 0, room: room.code, name: room.name, n: room.clients.size, hasSnap: !!room.snap, snapAt: room.snapAt, allow: { d2t: room.d2t, t2d: room.t2d }, lead: sock.lead, open: OPEN, rooms: rooms.size }));
       if (sock.lead) sendText(sock, roomsMsg());
     }
     for (;;){
@@ -508,6 +557,7 @@ server.listen(PORT, INTERNET ? '127.0.0.1' : '0.0.0.0', () => {   /* T536: im In
   console.log(' Gedächtnis:  ' + DATA_DIR + '  (Schnappschuss alle ' + SNAP_SEC + ' s; letzte Position je Gerät, Nachrichten 24 h)');
   if (INTERNET && CODE === 'MUNGGI'){ console.log(' ABBRUCH: Internet-Betrieb mit dem Standardcode ist nicht erlaubt – eigenen Einsatzcode setzen (2. Argument, --code oder MUNGGI_CODE).'); process.exit(2); }
   if (INTERNET) console.log(' Internet:    Code nur im Kopf der Verbindung · Sperre nach ' + FAIL_MAX + ' Fehlversuchen · nur verschlüsselte Sitzungen · /welt/ und /karten/ nur mit Code');
+  if (opt.drohne) console.log(DROHNE ? ' Drohnenbild: /drohne/<Name>/whep → ' + DROHNE.origin + DROHNE.pathname.replace(/\/+$/, '') + '  (nur mit Einsatzcode)' : ' Drohnenbild: nicht eingerichtet (' + (INTERNET ? 'nicht im Betrieb --internet' : 'Adresse ungültig: ' + opt.drohne) + ')');
   try { console.log(' Kartenpakete: ' + KARTEN_DIR + '  (/karten/index.json)'); } catch (e){}
   try { const n = weltIndex().length; console.log(' Weltkarten:  ' + WELT_DIR + '  (' + n + ' Datei' + (n === 1 ? '' : 'en') + ' · /welt/index.json)'); } catch (e){}
   console.log(' Teilnehmer verbinden sich mit  ' + mainIp() + ':' + PORT);

@@ -719,3 +719,16 @@ Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere das Wac
 Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere, ob der Datei-Wähler GLB- und Zip-Dateien anbietet, wie grosse Modelle ein Telefon trägt, und der Bericht mit dem echten Dienst.
 
 **Prüfen:** Mehr → Diagnose, Zeile *Build* = `T560-2026-11-26`. Service-Worker-Cache `kocoa-v203-T560-2026-11-26`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.
+
+## Stand T571 (2026-11-28) – neues Munggi-Symbol, Blatt «Mehr» einheitlich, Bereitschaft ohne Netz
+
+- **Neues Symbol:** `icon-180.png`, `icon-192.png`, `icon-512.png` und `icon-512-maskable.png` sind ersetzt (mit hochladen). Eine schon installierte App zeigt das neue Symbol auf dem Startbildschirm unter Umständen erst nach dem Entfernen und erneuten Hinzufügen.
+- **Blatt «Mehr»:** in allen drei Profilen gleich aufgebaut (Feld · Verbindung · Führung · Projekt · Darstellung & Modus · Hilfe; «Planung» nur in der Vollansicht). «Drohnenbild» und «Standort ohne GPS» sind wieder sichtbar; das Rad im Profil Tour hat «Routenplanung».
+- **Drohnenbild:** Livebild über den Feldserver (`munggi-relay.js` mit `--drohne`), nur mit Einsatzcode; nichts von selbst, keine Aufzeichnung.
+- **Bereitschaft ohne Netz** (im Karten-Blatt): zeigt je Gebiet, was ohne Netz da ist (Karten, Höhen, Wegnetze, Ortsnamen, 3D+). «Lage vor dem Abmarsch» holt Lawinenbulletin, Lokalprognose und Messwerte auf Antippen (nur SLF und MeteoSchweiz) und legt sie im Projekt ab.
+- **Zeichnen:** Schalter «weiterzeichnen» in der Zeichenleiste (Vorgabe aus).
+- **SpotMap:** Strassennamen der Reihe nach durchs Alphabet, Gebäude-Etikette klein neben dem Gebäude.
+
+Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere das neue Symbol auf dem Startbildschirm (Zuschnitt), das Meldungs-Symbol in der Statusleiste und das Drohnenbild mit einer echten Drohne.
+
+**Prüfen:** Mehr → Diagnose, Zeile *Build* = `T571-2026-11-28`. Service-Worker-Cache `kocoa-v204-T571-2026-11-28`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.

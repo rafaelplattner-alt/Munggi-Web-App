@@ -745,3 +745,15 @@ Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere das neu
 Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere der Hinweis in der 3D-Ansicht und das Angebot «Automatisch gesicherter Stand» auf dem schmalen Bildschirm.
 
 **Prüfen:** Mehr → Diagnose, Zeile *Build* = `T572-2026-11-28`. Service-Worker-Cache `kocoa-v205-T572-2026-11-28`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.
+## Stand T573 (2026-11-29) – Französisch und Englisch: deutsch gebliebene Stellen übersetzt
+
+- **Kontextmenü am Objekt:** Titel, «Bearbeiten …» und «In Layer verschieben …» erscheinen in der Anzeigesprache.
+- **Angebot «Automatisch gesicherter Stand»:** Text, Auswahlliste der älteren Stände und ihr Tooltip sind übersetzt.
+- **Ebenenbaum:** «Deckkraft», die Seite in der Statuszeile und der Titel der Leiste folgen der Anzeigesprache.
+- **Bearbeitungsfenster:** «…-spezifisch» ist übersetzt.
+- **Befehlspalette:** die fehlenden Einträge und «Keine Treffer.» sind ergänzt.
+- **Englisch:** Der Reiter «Meteo» heisst «Weather».
+
+Deutsch bleibt unverändert. Nicht am echten Gerät geprüft: iPhone und Android-App.
+
+**Prüfen:** Mehr → Diagnose, Zeile *Build* = `T573-2026-11-29`. Service-Worker-Cache `kocoa-v206-T573-2026-11-29`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.

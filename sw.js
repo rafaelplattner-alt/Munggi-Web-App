@@ -18,7 +18,7 @@
    (z. B. kocoa-v2), damit die alte Hülle sicher ersetzt wird.
    ============================================================ */
 
-const CACHE = 'kocoa-v204-T571-2026-11-28';
+const CACHE = 'kocoa-v205-T572-2026-11-28';
 
 const APP_SHELL = [
   './',

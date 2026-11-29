@@ -732,3 +732,16 @@ Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere, ob der
 Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere das neue Symbol auf dem Startbildschirm (Zuschnitt), das Meldungs-Symbol in der Statusleiste und das Drohnenbild mit einer echten Drohne.
 
 **Prüfen:** Mehr → Diagnose, Zeile *Build* = `T571-2026-11-28`. Service-Worker-Cache `kocoa-v204-T571-2026-11-28`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.
+
+## Stand T572 (2026-11-28) – Abrufe nur auf Antippen, Hinweis «3D-Karte ohne Relief»
+
+- **Start ohne Abrufe bei Partnern:** Beim Start und im Zehn-Minuten-Takt wird nur noch swisstopo geprüft. SLF und OpenStreetMap werden erst geprüft, wenn das Netz-Menü geöffnet wird; bis dahin bleiben ihre Punkte grau.
+- **Niederschlagsradar:** «12 h aufzeichnen» ist von sich aus aus. Die Rückblende über die zwei Stunden des Dienstes hinaus gibt es erst, nachdem der Schalter gesetzt wurde; wer ihn schon gesetzt hat, behält ihn.
+- **3D-Karte:** Sind die Höhen in der Netzstufe gesperrt und ist kein Offline-Paket «Höhendaten» geladen, erscheint beim ersten Öffnen einmal der Hinweis «3D-Karte ohne Relief: Höhendaten fehlen …».
+- **Netz-Katalog:** Terrarium heisst «Höhen für 3D-Karte, Hangneigung und LZ-Suche – weltweit, auch in der Schweiz».
+- **Einführung:** Der Schritt «Verhältnisse» nennt zwei Reiter (Meteo, Lawinen).
+- **Angebot «Automatisch gesicherter Stand»:** Der Text bricht nicht mehr auf viele Zeilen um.
+
+Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere der Hinweis in der 3D-Ansicht und das Angebot «Automatisch gesicherter Stand» auf dem schmalen Bildschirm.
+
+**Prüfen:** Mehr → Diagnose, Zeile *Build* = `T572-2026-11-28`. Service-Worker-Cache `kocoa-v205-T572-2026-11-28`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.

@@ -757,3 +757,21 @@ Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere der Hin
 Deutsch bleibt unverändert. Nicht am echten Gerät geprüft: iPhone und Android-App.
 
 **Prüfen:** Mehr → Diagnose, Zeile *Build* = `T573-2026-11-29`. Service-Worker-Cache `kocoa-v206-T573-2026-11-29`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.
+## Stand T576 (2026-12-01) – Sicherheit: Eingangsprüfung, Tor dicht, Sitzung gehärtet
+
+- **Eingangsprüfung (T574):** KML/KMZ, Touren, Projekt-Objekte, Raumlisten und Antworten der Kartendienste werden vor dem
+  Anzeigen geprüft bzw. gestutzt; eine präparierte KML-Datei führt keinen Code mehr aus.
+- **Tor dicht (T575):** Der Browser lädt Skripte nur noch aus der App selbst (und CesiumJS von cdnjs); fremde Rahmen, Plugins
+  und Formulare nach aussen sind gesperrt. Ausserhalb der Netzstufe «Übung» laufen fremde Adressen in eingesetzten Inhalten
+  ins Leere. Eine fremde Sitzungs-Adresse gilt erst als eigenes Netz, wenn sie als Server eingetragen ist.
+- **Sitzung (T576):** Es gibt keinen Vorgabe-Code mehr – ohne Einsatzcode wird keine Sitzung erstellt und keiner beigetreten;
+  wer eine Sitzung erstellt, braucht mindestens 8 Zeichen (das Feld schlägt einen Zufallscode vor). Der Leitungs-Code hat
+  8 Zeichen; ein kürzerer aus einem älteren Stand wird ersetzt.
+- **Mesh (T576):** Der eigene Standort geht erst über Funk, wenn ein Abstand gewählt ist, und Sitzungs-Inhalte gehen erst ins
+  Mesh, wenn die Brücke eingeschaltet ist. Wer das bisher nutzte, schaltet beides im Mesh-Fenster wieder ein.
+- **Feldserver:** Ein Feldserver ab T576 verlangt Codes mit mindestens 8 Zeichen, sperrt eine Adresse nach 10 falschen Codes
+  für 2 Minuten und gibt Kartenpakete nur mit Code heraus. Ältere App-Stände können weiter beitreten.
+
+Nicht am echten Gerät geprüft: iPhone und Android-App, insbesondere 3D+ und die Sitzung unter den neuen Sperren.
+
+**Prüfen:** Mehr → Diagnose, Zeile *Build* = `T576-2026-12-01`. Service-Worker-Cache `kocoa-v207-T576-2026-12-01`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.

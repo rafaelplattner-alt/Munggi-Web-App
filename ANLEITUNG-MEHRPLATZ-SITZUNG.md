@@ -166,8 +166,8 @@ dieselbe Fassung.
 **Feldserver ohne EXE (Node):**
 
 ```
-node munggi-relay.js 8765 TASKGROUP --rooms ALPHA,BRAVO,CHARLIE --lead LEIT-4711
-node munggi-relay.js 8765 UEBUNG --open --lead LEIT-4711
+node munggi-relay.js 8765 TASKGROUP --rooms ALPHA-2026,BRAVO-2026,CHARLIE-2026 --lead LEIT-4711
+node munggi-relay.js 8765 UEBUNG-26 --open --lead LEIT-4711
 ```
 
 Weitere Schalter: `--data <Ordner>` (Gedächtnis-Ablage), `--snapsec <s>`
@@ -187,8 +187,8 @@ Folien, Wargaming, Meldungen und Beurteilungen der Taskforces kommen weiterhin
 
 Statt die Adresse abzutippen, können Windows-Apps den Host **sehen**:
 
-* **Host:** Beim Erstellen der Sitzung ist der Schalter **«Im Netz sichtbar
-  (Funkfeuer)»** standardmässig ein. Der Feldserver sendet dann alle 2 s eine kleine
+* **Host:** Der Schalter **«Im Netz sichtbar (Funkfeuer)»** ist seit T576 von sich
+  aus **aus** und wird bei Bedarf eingeschaltet. Der Feldserver sendet dann alle 2 s eine kleine
   Meldung ins lokale Netz (UDP-Port 8764): Anzeigename des Hosts, Port, ob neue
   Räume zugelassen sind und wie viele Räume es gibt – **kein Raum-Code**. Die
   Taskgroup-Leitung kann den Schalter jederzeit ausschalten, auch während die
@@ -249,7 +249,7 @@ Hosts und kein Gedächtnis.
 Auf einem beliebigen PC mit Node.js:
 
 ```
-node munggi-relay.js 8765 ALPHA1
+node munggi-relay.js 8765 ALPHA-2026
 ```
 
 (Port und Einsatzcode frei wählbar.) Danach in der App auf diesem PC
@@ -284,5 +284,14 @@ durch eine fremde Änderung ersetzt – diese wird nach dem Loslassen angewendet
   **abgeschotteten, vertrauenswürdigen Netz** gedacht. Keine Nutzung über
   offene/fremde Netze; keine echten klassifizierten Inhalte über ungesicherte
   Funkstrecken synchronisieren.
-* Der Server speichert nichts und leitet nur weiter; nach dem Beenden der
-  Sitzung ist nichts zurückgeblieben.
+* Der Server leitet weiter und führt je Raum ein **Gedächtnis** im Ordner
+  `sitzungen/` (letzter Stand der Lage, letzte Position je Gerät, Nachrichten der
+  letzten 24 h) – unverschlüsselt, ausser die Sitzung läuft mit Passphrase. Der
+  Dateiname nennt den Code nicht, die Datei selbst enthält ihn. Gelöscht wird beim
+  Schliessen des Raums und von selbst nach 30 Tagen ohne Änderung (`--halten <Tage>`).
+  Nach dem Einsatz den Ordner `sitzungen/` löschen.
+* Seit T576: **kein Vorgabe-Code** mehr (ohne Code würfelt der Server einen und
+  zeigt ihn beim Start an), Einsatz- und Leitungs-Codes brauchen **mindestens
+  8 Zeichen**, nach 10 falschen Codes in einer Minute ist die Adresse 2 Minuten
+  gesperrt, Kartenpakete (`/karten/`) gibt es nur mit Code, und Nachrichten unter
+  fremder Kennung verwirft der Server. Kürzere Codes nur für Übungen mit `--kurz`.

@@ -278,20 +278,39 @@ durch eine fremde Änderung ersetzt – diese wird nach dem Loslassen angewendet
 * Zugriff nur mit dem **Einsatzcode**; falscher Code wird vom Server abgewiesen (HTTP 403).
   Zusätzlich trägt seit T171 jede Nachricht eine Code-Kennung – Nachrichten aus
   fremden Sitzungen werden von der App ignoriert. Vorgeschlagene Codes sind
-  kryptografisch zufällig (8 Zeichen). Eingehende Daten werden auf Struktur,
+  kryptografisch zufällig (16 Zeichen in Vierergruppen). Eingehende Daten werden auf Struktur,
   Wertebereiche und Grösse geprüft.
-* Die Verbindung ist unverschlüsselt (`ws://`) – für den Einsatz in einem
+* Die Verbindung selbst ist im eigenen Netz ohne TLS (`ws://`); der Inhalt ist seit T578 trotzdem verschlüsselt. Sichtbar bleibt, wer mit wem wie viel austauscht – weiterhin für den Einsatz in einem
   **abgeschotteten, vertrauenswürdigen Netz** gedacht. Keine Nutzung über
   offene/fremde Netze; keine echten klassifizierten Inhalte über ungesicherte
   Funkstrecken synchronisieren.
 * Der Server leitet weiter und führt je Raum ein **Gedächtnis** im Ordner
   `sitzungen/` (letzter Stand der Lage, letzte Position je Gerät, Nachrichten der
-  letzten 24 h) – unverschlüsselt, ausser die Sitzung läuft mit Passphrase. Der
-  Dateiname nennt den Code nicht, die Datei selbst enthält ihn. Gelöscht wird beim
+  letzten 24 h) – seit T578 nur als verschlüsselte Hüllen. Weder der
+  Dateiname noch der Inhalt nennt den Code; die Datei enthält den Anmelde-Schlüssel des Raums (damit lässt sich beitreten, aber nichts lesen). Gelöscht wird beim
   Schliessen des Raums und von selbst nach 30 Tagen ohne Änderung (`--halten <Tage>`).
   Nach dem Einsatz den Ordner `sitzungen/` löschen.
 * Seit T576: **kein Vorgabe-Code** mehr (ohne Code würfelt der Server einen und
-  zeigt ihn beim Start an), Einsatz- und Leitungs-Codes brauchen **mindestens
-  8 Zeichen**, nach 10 falschen Codes in einer Minute ist die Adresse 2 Minuten
-  gesperrt, Kartenpakete (`/karten/`) gibt es nur mit Code, und Nachrichten unter
-  fremder Kennung verwirft der Server. Kürzere Codes nur für Übungen mit `--kurz`.
+  zeigt ihn beim Start an), nach 10 Fehlversuchen in einer Minute ist die Adresse
+  2 Minuten gesperrt, Kartenpakete (`/karten/`) gibt es nur mit Anmeldung, und
+  Nachrichten unter fremder Kennung verwirft der Server.
+* Seit T578: **ein Code, mindestens 12 Zeichen** (die App würfelt auf Wunsch 16 Zeichen
+  in Vierergruppen). Aus ihm entstehen Anmeldung und Schlüssel; der Code selbst geht
+  **nie über das Netz** (Frage und Antwort). **Jede Sitzung ist verschlüsselt**
+  (AES-256-GCM) – auch im eigenen Netz, auch ohne Passphrase. Die Passphrase bleibt als
+  freiwilliger Zusatz. Wer den Code kennt, kann beitreten und mitlesen: nur an
+  Beteiligte weitergeben, nach Verlust eines Geräts wechseln.
+* **Alte Stände sind getrennt:** App, Feldserver und Windows-App vor T578 verstehen
+  die neue Anmeldung nicht. Alle Geräte brauchen den Stand T578 oder neuer; die
+  Windows-App kann erst nach einem Neubau wieder für andere hosten.
+* Die App braucht für eine Sitzung die Verschlüsselung des Browsers: als Datei
+  geöffnet, über `https://`, als installierte App oder in der Windows-App. Über eine
+  reine `http://`-Adresse geladen kann sie nicht mehr beitreten.
+* **Zertifikat des Feldservers:** neu erzeugte Zertifikate gelten nur für private
+  Adressen (10.x, 172.16–31.x, 192.168.x, 169.254.x) und die Namen `munggi.local`
+  und `localhost`, dürfen keine weiteren Zertifizierungsstellen ausstellen und laufen
+  397 Tage. Der Server zeigt beim Start und auf der Hilfsseite den **Fingerabdruck
+  (SHA-256)** – vor dem Vertrauen auf dem Telefon vergleichen. Nimmt ein Telefon das
+  neue Zertifikat nicht an: Server mit `--zert-alt` starten (frühere Form). Ein
+  bestehendes Zertifikat wird weiterverwendet, bis sich die Adresse ändert.
+  Kürzere Codes nur für Übungen mit `--kurz`.  fremder Kennung verwirft der Server. Kürzere Codes nur für Übungen mit `--kurz`.

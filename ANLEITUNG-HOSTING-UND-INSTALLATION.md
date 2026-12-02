@@ -775,3 +775,25 @@ Deutsch bleibt unverändert. Nicht am echten Gerät geprüft: iPhone und Android
 Nicht am echten Gerät geprüft: iPhone und Android-App, insbesondere 3D+ und die Sitzung unter den neuen Sperren.
 
 **Prüfen:** Mehr → Diagnose, Zeile *Build* = `T576-2026-12-01`. Service-Worker-Cache `kocoa-v207-T576-2026-12-01`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.
+## Stand T582 (2026-12-02) – Sicherheit: Sitzung verschlüsselt, Gerät schützen, Weitergeben
+
+- **Gehärteter Start (T577):** In den Netzstufen «Einsatz» und «Offline» sperrt der Browser alles ausserhalb der Liste, die
+  beim Start gilt. Ein Wechsel der Netzstufe wirkt darum erst nach dem Neuladen vollständig.
+- **Sitzung verschlüsselt (T578):** Ein Einsatzcode ab 12 Zeichen; die Anmeldung läuft mit Frage und Antwort, der Inhalt der
+  Sitzung ist immer verschlüsselt (AES-256-GCM). **Ältere App-Stände und ältere Feldserver passen nicht mehr dazu** – alle
+  Geräte und der Feldserver einer Sitzung brauchen einen Stand ab T578.
+- **Gerät (T579):** «Standort teilen» ist nach jedem Start aus. Die Warteschlange für nicht gesendete Meldungen liegt
+  verschlüsselt. Mehr → «Gerät»: das Gerät säubern (mit Rückfrage).
+- **Daten auf diesem Gerät verschlüsseln (T580, T581):** Mehr → «Gerät» → Schalter mit eigener Passphrase (mindestens
+  12 Zeichen). Dann liegen Sicherungsstände, Projektbibliothek, Bilder, Spuren, Touren, Rufname, Lesezeichen und gemerkte
+  Codes verschlüsselt; die App fragt beim Start nach der Passphrase («Ohne Daten starten» geht auch). **Eine vergessene
+  Passphrase lässt sich nicht zurückholen.** Heruntergeladene Karten bleiben unverschlüsselt. Ohne den Schalter merkt sich
+  das Gerät keine Codes.
+- **Weitergeben (T582):** Mehr → «Weitergeben»: eine eigene Projektdatei, auf Wunsch mit eigener Passphrase verschlüsselt,
+  ohne Standort-Spuren und ohne Rufnamen («Element 1, 2 …»). Eine verschlüsselte Datei fragt beim Laden nach der Passphrase
+  und lässt sich nur mit einem Stand ab T582 öffnen.
+
+Nicht am echten Gerät geprüft: iPhone und Android-App – insbesondere die Abfrage der Passphrase beim Start, das Verhalten,
+wenn das Telefon die App im Hintergrund beendet, und das Schreiben der Weitergabe-Datei.
+
+**Prüfen:** Mehr → Diagnose, Zeile *Build* = `T582-2026-12-02`. Service-Worker-Cache `kocoa-v208-T582-2026-12-02`; nach dem Hochladen neu laden und «Neue Version – jetzt neu laden» bestätigen.

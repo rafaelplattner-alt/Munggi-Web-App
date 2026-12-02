@@ -16,7 +16,8 @@
 
    Start:      node munggi-relay.js [Port] [Einsatzcode] [Optionen]
    Beispiel:   node munggi-relay.js 8765 ALPHA1 --www ./pwa
-   Ohne Einsatzcode würfelt der Server einen (8 Zeichen) und zeigt ihn beim Start an (T576: kein Vorgabe-Code mehr).
+   Ohne Einsatzcode würfelt der Server einen (16 Zeichen in Vierergruppen) und zeigt ihn beim Start an.
+   Statt des Codes kann ein Raum-Schlüssel stehen (v5.…, aus «--ableiten <Code>»): der Server kennt dann den Code nicht.
    Optionen:
      --www <Ordner>        PWA-Dateien (index.html, sw.js, manifest, Icons) über https ausliefern
      --cert <pem> --key <pem>   eigenes Zertifikat/Schlüssel (sonst: feldserver-zertifikat.pem
@@ -25,7 +26,10 @@
                            Ordner KOCOA-Daten neben der Windows-EXE)
      --cert-dir <Ordner>   Ordner mit feldserver-zertifikat.pem / feldserver-schluessel.pem
      --no-tls              nur Klartext (wie vor T246)
-     --kurz                T576: Einsatz- und Leitungs-Codes unter 8 Zeichen zulassen (nur Übung und Tests; nicht mit --internet)
+     --kurz                Einsatz- und Leitungs-Codes unter 12 Zeichen zulassen (nur Übung und Tests; nicht mit --internet)
+     --ableiten <Code>     T578: gibt den Raum-Schlüssel (v5.…) zu einem Einsatzcode aus und endet. Mit dem Schlüssel statt des
+                           Codes gestartet, kann der Server Geräte anmelden, den Inhalt der Sitzung aber nicht lesen.
+     --zert-alt            T578: Zertifikat in der früheren Form erzeugen (ohne Beschränkung auf die eigenen Adressen, 760 Tage)
      --halten <Tage>       T576: Raum-Gedächtnis ohne Änderung seit so vielen Tagen löschen (Standard 30, 0 = nie)
      --rooms A,B,C         T432: mehrere Räume (Einsatzcodes) auf einem Server; der 2. Positionsparameter
                            ist der erste Raum. Nachrichten bleiben im Raum.
@@ -36,9 +40,8 @@
                            (Haupt- und Hilfsport); Standard: welt/ neben dem Skript
      --snapsec <s>         T432: Abstand der Schnappschuss-Anfragen an den Lage-Inhaber (Standard 120 s)
      --internet            T536: Betrieb im Internet hinter einem Proxy mit Zertifikat (schliesst --no-tls ein):
-                           Einsatzcode nur noch im Kopf der Verbindung (nicht in der Adresse), Sperre nach
-                           Fehlversuchen je Adresse, nur verschlüsselte Sitzungen (Passphrase Pflicht), /welt/ und
-                           /karten/ nur mit Code, keine Auskunft über den Server (/status, Startseite, Hilfsport)
+                           strengere Sperre nach Fehlversuchen je Adresse, /welt/ und /karten/ nur mit Anmeldung,
+                           keine Auskunft über den Server (/status, Startseite, Hilfsport)
      --karten <Ordner>     T537: Kartenpakete zum Abholen (/karten/index.json, /karten/<datei> mit Bereichsanfragen);
                            Standard: karten/ neben dem Skript
      --drohne <Adresse>    T563: Drohnenbild – Adresse des Umsetzers (MediaMTX), z. B. http://192.168.1.20:8889. Der Server
@@ -62,6 +65,22 @@
    T576 (Befund Sicherheit, Etappe 4): kein Vorgabe-Code, Mindestlänge 8, Sperre nach Fehlversuchen auch im eigenen Netz,
    /karten/ immer nur mit Code, Kennung (actor) an die Verbindung gebunden, Raum-Dateien ohne Code im Namen und mit Ablauf,
    Protokoll ohne Codes.
+   T578 (Befund Sicherheit, Etappe 5, Entscheid E3): ein Code, mindestens 12 Zeichen. Der Code geht nie über das Netz:
+     Hauptschlüssel  M  = PBKDF2-HMAC-SHA256(Code, «munggi-sitzung-v2», 600 000 Runden, 32 Byte)
+     Raum-Kennung    R  = hex(HMAC(M, «raum»)) – erste 24 Stellen (öffentlich, steht in der Adresse: ?r=…)
+     Anmelde-Schlüssel A = HMAC(M, «anmeldung»)   (kennen Server und Geräte)
+     Kennwert        CT = hex(HMAC(M, «kennwert»)) – erste 8 Stellen (aussen in jeder Hülle)
+     Inhalts-Schlüssel   = HMAC(M, «inhalt»), mit Passphrase darüber nochmals PBKDF2 – den rechnet der Server nie aus.
+   Anmeldung: nach dem Aufbau fragt der Server {"t":"relay_frage","n":<Zufallswert>}, das Gerät antwortet
+     {"t":"relay_antwort","actor":…,"h":hex(HMAC(A, «ws|»+n+«|»+actor)),"l":hex(HMAC(LA, «leitung|»+n))}. Erst danach wird
+     zugestellt. Die Kennung (actor) ist damit an die Verbindung gebunden. Mithören reicht nicht zum späteren Beitreten.
+   Zugestellt werden nur noch verschlüsselte Hüllen {"e":1,…}; Klartext-Sitzungen gibt es nicht mehr (hart getrennt:
+     App-Stände vor T578 kommen nicht mehr herein).
+   Abrufe (/karten, /drohne, im Internet /welt): Kopf «X-Munggi-Auth: v5.<R>.<Zeit ms>.<hex(HMAC(A, «http|»+Zeit+«|»+Methode+«|»+Pfad))>»,
+     gültig ±120 s; bei falscher Uhr antwortet der Server mit seiner Zeit im Kopf «X-Munggi-Zeit».
+   Leitung: LM = PBKDF2(Leitungs-Code, «munggi-leitung-v2», …), LA = HMAC(LM, «anmeldung»), LK = HMAC(LM, «steuerung»).
+     Neue Räume legt die Leitung mit Kennung und Anmelde-Schlüssel an – dieser mit HMAC(LK, «a|»+n+«|»+R) überdeckt.
+   Raum-Dateien: r<R>.snap.json, ohne Code im Namen und im Inhalt.
    ============================================================ */
 'use strict';
 const net = require('net');
@@ -77,12 +96,12 @@ const opt = {};
 const pos = [];
 for (let i = 0; i < argv.length; i++){
   const a = argv[i];
-  if (a.startsWith('--')){ const k = a.slice(2); if (k === 'no-tls'){ opt.noTls = true; } else if (k === 'kurz'){ opt.kurz = true; } else if (k === 'open'){ opt.open = true; } else if (k === 'internet'){ opt.internet = true; opt.noTls = true; } else { opt[k] = argv[++i]; } }
+  if (a.startsWith('--')){ const k = a.slice(2); if (k === 'no-tls'){ opt.noTls = true; } else if (k === 'kurz'){ opt.kurz = true; } else if (k === 'zert-alt'){ opt.zertAlt = true; } else if (k === 'open'){ opt.open = true; } else if (k === 'internet'){ opt.internet = true; opt.noTls = true; } else { opt[k] = argv[++i]; } }
   else pos.push(a);
 }
 const PORT = parseInt(pos[0], 10) || 8765;
 /* T576: kein Vorgabe-Code – fehlt er, würfelt der Server einen und zeigt ihn beim Start an */
-function zufallsCode(){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const b = crypto.randomBytes(8); let s = ''; for (let i = 0; i < 8; i++) s += A[b[i] % A.length]; return s; }
+function zufallsCode(){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const b = crypto.randomBytes(16); let s = ''; for (let i = 0; i < 16; i++) s += (i && i % 4 === 0 ? '-' : '') + A[b[i] % A.length]; return s; }   /* T578: 16 Zeichen in Vierergruppen (80 Bit) */
 const CODE_GEWUERFELT = !(pos[1] || opt.code || process.env.MUNGGI_CODE || '').trim();
 const CODE = (pos[1] || opt.code || process.env.MUNGGI_CODE || '').trim() || zufallsCode();   /* T536: auch aus der Umgebung (MUNGGI_CODE, MUNGGI_LEAD) – steht dann nicht in der Prozessliste */
 /* T322: ein unerwarteter Fehler darf den Feldserver nicht mehr beenden – protokollieren und weiterlaufen */
@@ -94,8 +113,24 @@ const clients = new Set();
 const HERE = __dirname;
 const INTERNET = !!opt.internet;   /* T536 */
 /* T576: Mindestlänge der Codes. --kurz (oder MUNGGI_KURZ=1) hebt sie für Übung und Tests auf – nie im Internet-Betrieb. */
-const CODE_MIN = 8; const KURZ = !INTERNET && (!!opt.kurz || process.env.MUNGGI_KURZ === '1');
-function codeLang(c){ return KURZ || String(c || '').length >= CODE_MIN; }
+const CODE_MIN = 12; const KURZ = !INTERNET && (!!opt.kurz || process.env.MUNGGI_KURZ === '1');
+function codeLang(c){ return KURZ || SCHL_RE.test(String(c || '')) || String(c || '').length >= CODE_MIN; }
+/* ---------- T578: Schlüssel aus dem Code ---------- */
+const KDF_N = 600000, SCHL_RE = /^v5\.([0-9a-f]{24})\.([0-9a-f]{64})\.([0-9a-f]{8})$/;
+function hmac(key, s){ return crypto.createHmac('sha256', key).update(s, 'utf8').digest(); }
+function gleich(a, b){ try { const x = Buffer.from(String(a), 'utf8'), y = Buffer.from(String(b), 'utf8'); return x.length === y.length && crypto.timingSafeEqual(x, y); } catch (e){ return false; } }
+/* Raum aus Code oder aus Raum-Schlüssel (v5.<R>.<A>.<CT>): { r, a, ct } */
+function ableiten(spec){
+  const m = SCHL_RE.exec(String(spec || '')); if (m) return { r: m[1], a: Buffer.from(m[2], 'hex'), ct: m[3] };
+  const M = crypto.pbkdf2Sync(Buffer.from(String(spec), 'utf8'), Buffer.from('munggi-sitzung-v2', 'utf8'), KDF_N, 32, 'sha256');
+  return { r: hmac(M, 'raum').toString('hex').slice(0, 24), a: hmac(M, 'anmeldung'), ct: hmac(M, 'kennwert').toString('hex').slice(0, 8) };
+}
+function ableitenLeitung(code){ const M = crypto.pbkdf2Sync(Buffer.from(String(code), 'utf8'), Buffer.from('munggi-leitung-v2', 'utf8'), KDF_N, 32, 'sha256'); return { la: hmac(M, 'anmeldung'), lk: hmac(M, 'steuerung') }; }
+if (opt.ableiten !== undefined){
+  const c = String(opt.ableiten || '').trim();
+  if (!c || (!opt.kurz && c.length < CODE_MIN)){ console.log(' ABBRUCH: --ableiten braucht einen Einsatzcode mit mindestens ' + CODE_MIN + ' Zeichen.'); process.exit(2); }
+  const k = ableiten(c); console.log('v5.' + k.r + '.' + k.a.toString('hex') + '.' + k.ct); process.exit(0);
+}
 /* T536: Sperre nach Fehlversuchen je Adresse. Internet-Betrieb: 8 falsche Codes in 10 min → 15 min gesperrt.
    T576: auch im eigenen Netz, dort milder (10 in 1 min → 2 min) – ein Tippfehler mit Wiederholungen der App sperrt nicht lange aus,
    Durchprobieren bleibt aussichtslos (höchstens 10 Versuche je 2 min und Adresse). */
@@ -104,33 +139,37 @@ function failGet(ip){ const f = fails.get(ip); if (!f) return null; const now = 
 function failLocked(ip){ const f = failGet(ip); return !!(f && f.until && Date.now() < f.until); }
 function failAdd(ip){ let f = failGet(ip); if (!f){ f = { n: 0, first: Date.now(), until: 0 }; fails.set(ip, f); } f.n++; if (f.n >= FAIL_MAX && !f.until){ f.until = Date.now() + FAIL_LOCK; console.log(new Date().toISOString(), '! Adresse nach ' + f.n + ' Fehlversuchen für ' + Math.round(FAIL_LOCK / 60000) + ' min gesperrt'); } if (fails.size > 5000){ const k = fails.keys().next().value; fails.delete(k); } }
 function clientIp(sock, head){ let ip = String(sock.remoteAddress || ''); if (INTERNET && /^(::ffff:)?127\.|^::1$/.test(ip)){ const m = /^x-forwarded-for:\s*(.+)$/im.exec(head || ''); if (m){ const l = m[1].split(',').map(x => x.trim()).filter(Boolean); if (l.length) ip = l[l.length - 1]; } } return ip.slice(0, 64); }
-function b64urlDec(t){ try { return Buffer.from(String(t).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); } catch (e){ return ''; } }
-function codeOk(code){ return !!code && (rooms.has(code) || (!!LEAD && code === LEAD)); }
+/* T578: Abrufe weisen sich mit «X-Munggi-Auth: v5.<R oder L>.<Zeit ms>.<HMAC>» aus. Rückgabe 'ok', 'zeit' (Uhr des Geräts geht falsch) oder 'nein'. */
+const AUTH_FENSTER = 120000;
+function httpAuth(head, method, pfad){
+  const hm = /^x-munggi-auth:\s*v5\.([0-9a-f]{24}|L)\.(\d{10,16})\.([0-9a-f]{64})\s*$/im.exec(head); if (!hm) return 'nein';
+  const key = hm[1] === 'L' ? (LEADK ? LEADK.la : null) : (rooms.get(hm[1]) || {}).a; if (!key) return 'nein';
+  if (!gleich(hmac(key, 'http|' + hm[2] + '|' + method + '|' + pfad).toString('hex'), hm[3])) return 'nein';
+  return Math.abs(Date.now() - parseInt(hm[2], 10)) <= AUTH_FENSTER ? 'ok' : 'zeit';
+}
 
 /* ---------- T432: Räume ---------- */
-const rooms = new Map();                       /* code -> { code, name, clients:Set, snap, snapAt, dirty, d2t, t2d, lastAsk, lastWrite } */
+const rooms = new Map();                       /* T578: Raum-Kennung R -> { r, a, ct, name, clients:Set, snap, snapAt, dirty, d2t, t2d, lastAsk, lastWrite } */
 let OPEN = !!opt.open;
 const LEAD = (opt.lead || process.env.MUNGGI_LEAD || '').trim();
+let LEADK = null;   /* T578: { la, lk } – in roomsInit abgeleitet */
 const SNAP_SEC = Math.max(2, parseInt(opt.snapsec, 10) || 120);
 const DATA_DIR = opt.data ? path.resolve(opt.data) : (opt['cert-dir'] ? path.join(opt['cert-dir'], 'sitzungen') : path.join(HERE, 'sitzungen'));
 const WELT_DIR = opt.welt ? path.resolve(opt.welt) : (opt['cert-dir'] ? path.join(opt['cert-dir'], 'welt') : path.join(HERE, 'welt'));   /* T436 */
-function codeTag(code){ let h = 5381; const str = String(code || ''); for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
-function safeName(code){ return String(code).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60); }
-/* T576: der Dateiname verrät den Code nicht mehr (Kennwert statt Code); Dateien im alten Namen werden beim ersten Lesen umgezogen */
-function roomFile(code){ return path.join(DATA_DIR, 'r' + crypto.createHash('sha1').update('munggi-raum:' + String(code)).digest('hex').slice(0, 24) + '.snap.json'); }
-function roomFileAlt(code){ return path.join(DATA_DIR, safeName(code) + '.snap.json'); }
-function roomWeg(code){ try { fs.unlinkSync(roomFile(code)); } catch (e) {} try { fs.unlinkSync(roomFileAlt(code)); } catch (e) {} }
-function raumName(r){ return '«' + (r.name ? r.name + ' · ' : '') + '#' + codeTag(r.code) + '»'; }   /* fürs Protokoll: nie der Code */
-function roomGet(code, create, name){
-  let r = rooms.get(code);
+/* T578: der Dateiname ist die Raum-Kennung; die Datei nennt den Code weder im Namen noch im Inhalt. Dateien früherer Stände
+   (anderer Name, Klartext) werden nicht mehr gelesen und laufen mit --halten ab. */
+function roomFile(r){ return path.join(DATA_DIR, 'r' + String(r) + '.snap.json'); }
+function roomWeg(r){ try { fs.unlinkSync(roomFile(r)); } catch (e) {} }
+function raumName(r){ return '«' + (r.name ? r.name + ' · ' : '') + '#' + String(r.r).slice(0, 6) + '»'; }   /* fürs Protokoll: nie der Code */
+function roomGet(k, create, name){
+  let r = rooms.get(k.r);
   if (!r && create){
-    r = { code, name: name || '', clients: new Set(), snap: null, snapAt: 0, dirty: false, d2t: false, t2d: true, lastAsk: Date.now(), lastWrite: 0, pos: new Map(), msgs: [], holdDirty: false };   /* erste Gedächtnis-Anfrage erst nach SNAP_SEC */
-    let alt = false;
-    try { const rf = fs.existsSync(roomFile(code)) ? roomFile(code) : (fs.existsSync(roomFileAlt(code)) ? (alt = true, roomFileAlt(code)) : ''); if (rf){ const j = JSON.parse(fs.readFileSync(rf, 'utf8')); if (j && j.code !== undefined && String(j.code) !== String(code)) throw new Error('fremde Datei'); if (j && typeof j.snap === 'string'){ r.snap = j.snap; r.snapAt = j.snapAt || 0; } if (j && j.name && !r.name) r.name = j.name; if (j && typeof j.d2t === 'boolean') r.d2t = j.d2t; if (j && typeof j.t2d === 'boolean') r.t2d = j.t2d;
-        if (j && Array.isArray(j.pos)) j.pos.slice(0, HOLD_POS_MAX).forEach(x => { if (x && typeof x.a === 'string' && typeof x.m === 'string') r.pos.set(x.a, { m: x.m, at: +x.at || 0 }); });
-        if (j && Array.isArray(j.msgs)) r.msgs = j.msgs.filter(x => x && typeof x.m === 'string').slice(-HOLD_MSG_MAX).map(x => ({ m: x.m, at: +x.at || 0 })); } } catch (e) {}
-    rooms.set(code, r);
-    if (alt){ roomPersist(r, true); try { fs.unlinkSync(roomFileAlt(code)); } catch (e) {} }
+    r = { r: k.r, a: k.a, ct: k.ct, name: name || '', clients: new Set(), snap: null, snapAt: 0, dirty: false, d2t: false, t2d: true, lastAsk: Date.now(), lastWrite: 0, pos: new Map(), msgs: [], holdDirty: false };   /* erste Gedächtnis-Anfrage erst nach SNAP_SEC */
+    try { const rf = roomFile(k.r); if (fs.existsSync(rf)){ const j = JSON.parse(fs.readFileSync(rf, 'utf8')); if (!j || j.v !== 5 || j.r !== k.r) throw new Error('fremde Datei');
+        if (typeof j.snap === 'string' && /^\{"e":1,/.test(j.snap)){ r.snap = j.snap; r.snapAt = j.snapAt || 0; } if (j.name && !r.name) r.name = j.name; if (typeof j.d2t === 'boolean') r.d2t = j.d2t; if (typeof j.t2d === 'boolean') r.t2d = j.t2d;
+        if (Array.isArray(j.pos)) j.pos.slice(0, HOLD_POS_MAX).forEach(x => { if (x && typeof x.a === 'string' && typeof x.m === 'string') r.pos.set(x.a, { m: x.m, at: +x.at || 0 }); });
+        if (Array.isArray(j.msgs)) r.msgs = j.msgs.filter(x => x && typeof x.m === 'string').slice(-HOLD_MSG_MAX).map(x => ({ m: x.m, at: +x.at || 0 })); } } catch (e) {}
+    rooms.set(k.r, r);
     console.log(new Date().toISOString(), '· Raum ' + raumName(r) + (r.snap ? ' (Stand vom ' + new Date(r.snapAt).toLocaleString('de-CH') + ')' : ''));
   }
   return r || null;
@@ -141,7 +180,7 @@ function holdPrune(r){ const lim = Date.now() - HOLD_MSG_AGE; while (r.msgs.leng
 function holdPos(r, actor, msg){ if (!actor || msg.length > HOLD_BYTES) return; if (!r.pos.has(actor) && r.pos.size >= HOLD_POS_MAX) return; r.pos.set(actor, { m: msg, at: Date.now() }); r.holdDirty = true; }
 function holdMsg(r, msg){ if (msg.length > HOLD_BYTES) return; r.msgs.push({ m: msg, at: Date.now() }); holdPrune(r); r.holdDirty = true; }
 /* aufbewahrte Nachricht für die Zustellung kennzeichnen: rs = vom Server, ra = Alter in ms (die Uhr des Empfängers spielt keine Rolle) */
-function holdMark(m, at){ const ra = Math.max(0, Date.now() - at); if (/^\{"e":1,/.test(m)) return '{"e":1,"rs":1,"ra":' + ra + ',' + m.slice(7); try { const o = JSON.parse(m); o.rs = 1; o.ra = ra; return JSON.stringify(o); } catch (e){ return null; } }
+function holdMark(m, at){ const ra = Math.max(0, Date.now() - at); return /^\{"e":1,/.test(m) ? '{"e":1,"rs":1,"ra":' + ra + ',' + m.slice(7) : null; }
 function holdServe(r, sock){
   holdPrune(r); let n = 0;
   for (const [a, x] of r.pos){ if (a === sock.actor) continue; const out = holdMark(x.m, x.at); if (out){ sendTo(sock, out); n++; } }
@@ -150,39 +189,42 @@ function holdServe(r, sock){
 }
 function roomPersist(r, force){
   const now = Date.now(); if (!force && now - r.lastWrite < 30000) return; r.lastWrite = now; r.holdDirty = false; holdPrune(r);
-  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(roomFile(r.code), JSON.stringify({ code: r.code, name: r.name, snapAt: r.snapAt, d2t: r.d2t, t2d: r.t2d, snap: r.snap, pos: Array.from(r.pos, ([a, x]) => ({ a, m: x.m, at: x.at })), msgs: r.msgs })); } catch (e){ console.log(new Date().toISOString(), '! Raum-Datei nicht schreibbar: ' + (e.message || e)); }
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(roomFile(r.r), JSON.stringify({ v: 5, r: r.r, a: r.a.toString('hex'), ct: r.ct, name: r.name, snapAt: r.snapAt, d2t: r.d2t, t2d: r.t2d, snap: r.snap, pos: Array.from(r.pos, ([a, x]) => ({ a, m: x.m, at: x.at })), msgs: r.msgs })); } catch (e){ console.log(new Date().toISOString(), '! Raum-Datei nicht schreibbar: ' + (e.message || e)); }
 }
-function roomInfo(r){ return { code: r.code, name: r.name, n: r.clients.size, snapAt: r.snapAt, hasSnap: !!r.snap, d2t: r.d2t, t2d: r.t2d }; }
+function roomInfo(r){ return { r: r.r, name: r.name, n: r.clients.size, snapAt: r.snapAt, hasSnap: !!r.snap, d2t: r.d2t, t2d: r.t2d }; }
 function roomsMsg(){ return JSON.stringify({ t: 'relay_rooms', open: OPEN, lead: !!LEAD, snapSec: SNAP_SEC, rooms: Array.from(rooms.values()).map(roomInfo) }); }
-function snapStore(r, obj){
-  try { const o = Object.assign({}, obj); o.actor = 'relay'; delete o.to; r.snap = JSON.stringify(o); r.snapAt = Date.now(); r.dirty = false; roomPersist(r, false); } catch (e) {}
-}
-/* T474: verschlüsselte Räume – der Server kann den Schnappschuss nicht lesen, bewahrt aber die Hülle auf und reicht sie weiter.
+/* T474: der Server kann den Schnappschuss nicht lesen, bewahrt aber die Hülle auf und reicht sie weiter.
    Die Hülle beginnt mit {"e":1,…; Empfänger und Herkunftsvermerk (rs = vom Server, relayAt) werden vorn eingesetzt, ohne sie zu zerlegen. */
 function snapStoreEnc(r, msg){ r.snap = msg.replace(/"to"\s*:\s*"[^"]{0,40}"\s*,/, ''); r.snapAt = Date.now(); r.dirty = false; roomPersist(r, false); }
 function snapServe(r, toActor){
-  try {
-    if (/^\{"e":1,/.test(r.snap)) return '{"e":1,"to":' + JSON.stringify(String(toActor)) + ',"rs":1,"relayAt":' + r.snapAt + ',' + r.snap.slice(7);
-    const o = JSON.parse(r.snap); o.to = toActor; o.actor = 'relay'; o.relayAt = r.snapAt; o.ct = codeTag(r.code); return JSON.stringify(o);
-  } catch (e){ return null; }
+  if (!/^\{"e":1,/.test(r.snap || '')) return null;
+  return '{"e":1,"to":' + JSON.stringify(String(toActor)) + ',"rs":1,"relayAt":' + r.snapAt + ',' + r.snap.slice(7);
 }
-function roomClose(r){ for (const c of r.clients){ try { c.end(Buffer.from([0x88, 0])); } catch (e) {} try { c.destroy(); } catch (e) {} } rooms.delete(r.code); roomWeg(r.code); console.log(new Date().toISOString(), '· Raum ' + raumName(r) + ' geschlossen'); }
-function roomClear(r){ r.snap = null; r.snapAt = 0; r.dirty = false; r.pos.clear(); r.msgs = []; r.holdDirty = false; roomWeg(r.code); }
+function roomClose(r){ for (const c of r.clients){ try { c.end(Buffer.from([0x88, 0])); } catch (e) {} try { c.destroy(); } catch (e) {} } rooms.delete(r.r); roomWeg(r.r); console.log(new Date().toISOString(), '· Raum ' + raumName(r) + ' geschlossen'); }
+function roomClear(r){ r.snap = null; r.snapAt = 0; r.dirty = false; r.pos.clear(); r.msgs = []; r.holdDirty = false; roomWeg(r.r); }
 /* Leitung: Räume verwalten */
 function relayCtl(sock, m){
   if (!sock.lead){ sendText(sock, JSON.stringify({ t: 'relay_err', msg: 'Keine Leitungsrechte' })); return; }
-  const op = String(m.op || ''); const code = String(m.room || '').trim().slice(0, 40);
-  if (op === 'add' && code && !codeLang(code)){ sendText(sock, JSON.stringify({ t: 'relay_err', code: 'kurz', msg: 'Einsatzcode zu kurz – mindestens ' + CODE_MIN + ' Zeichen' })); return; }
-  if (op === 'add' && code){ const r = roomGet(code, true, String(m.name || '').slice(0, 60)); if (m.name) r.name = String(m.name).slice(0, 60); roomPersist(r, true); }
-  else if (op === 'close' && code){ const r = rooms.get(code); if (r && r !== sock.room) roomClose(r); }
-  else if (op === 'clear' && code){ const r = rooms.get(code); if (r) roomClear(r); }
-  else if (op === 'set' && code){ const r = rooms.get(code); if (r){ if (typeof m.d2t === 'boolean') r.d2t = m.d2t; if (typeof m.t2d === 'boolean') r.t2d = m.t2d; if (typeof m.name === 'string') r.name = m.name.slice(0, 60); roomPersist(r, true); } }
+  const op = String(m.op || ''); const rk = /^[0-9a-f]{24}$/.test(String(m.r || '')) ? String(m.r) : '';
+  /* T578: neue Räume kommen mit Kennung und Anmelde-Schlüssel (überdeckt mit dem Steuer-Schlüssel der Leitung) – nie mit dem Code */
+  if (op === 'add' && rk){
+    let r = rooms.get(rk);
+    if (!r){
+      if (!LEADK || !/^[0-9a-f]{64}$/.test(String(m.am || '')) || !/^[0-9a-f]{8}$/.test(String(m.ct || ''))){ sendText(sock, JSON.stringify({ t: 'relay_err', code: 'raum', msg: 'Raum-Angaben unvollständig' })); return; }
+      const maske = hmac(LEADK.lk, 'a|' + sock.nonce + '|' + rk), am = Buffer.from(m.am, 'hex'), a = Buffer.alloc(32); for (let i = 0; i < 32; i++) a[i] = am[i] ^ maske[i];
+      r = roomGet({ r: rk, a, ct: String(m.ct) }, true, String(m.name || '').slice(0, 60));
+    }
+    if (m.name) r.name = String(m.name).slice(0, 60); roomPersist(r, true);
+  }
+  else if (op === 'close' && rk){ const r = rooms.get(rk); if (r && r !== sock.room) roomClose(r); }
+  else if (op === 'clear' && rk){ const r = rooms.get(rk); if (r) roomClear(r); }
+  else if (op === 'set' && rk){ const r = rooms.get(rk); if (r){ if (typeof m.d2t === 'boolean') r.d2t = m.d2t; if (typeof m.t2d === 'boolean') r.t2d = m.t2d; if (typeof m.name === 'string') r.name = m.name.slice(0, 60); roomPersist(r, true); } }
   else if (op === 'open'){ OPEN = !!m.open; }
   sendText(sock, roomsMsg());
   for (const c of clients) if (c !== sock && c.lead) sendText(c, roomsMsg());
 }
 /* Gedächtnis auffrischen: Lage-Inhaber je Raum periodisch um einen Schnappschuss bitten */
-function snapAsk(r){ r.lastAsk = Date.now(); const ask = JSON.stringify({ t: 'snap_req', actor: 'relay', any: 1, ct: codeTag(r.code) }); for (const c of r.clients) sendTo(c, ask); }
+function snapAsk(r){ r.lastAsk = Date.now(); const ask = JSON.stringify({ t: 'snap_req', actor: 'relay', any: 1, ct: r.ct }); for (const c of r.clients) sendTo(c, ask); }
 setInterval(() => {
   const now = Date.now();
   for (const r of rooms.values()){
@@ -210,8 +252,10 @@ process.on('SIGTERM', () => { for (const r of rooms.values()) if (r.snap || r.po
   if (kurz.length || (LEAD && !codeLang(LEAD))){
     console.log(' ABBRUCH: Einsatz- und Leitungs-Codes brauchen mindestens ' + CODE_MIN + ' Zeichen' + (INTERNET ? '.' : ' (für Übung und Tests: --kurz).')); process.exit(2); }
   ablauf();
-  roomGet(CODE, true); list.forEach(c => roomGet(c, true));
-  if (OPEN){ try { fs.readdirSync(DATA_DIR).forEach(f => { if (!/\.snap\.json$/.test(f)) return; try { const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8')); if (j && j.code && codeLang(j.code)) roomGet(String(j.code), true); } catch (e) {} }); } catch (e) {} }
+  if (LEAD) LEADK = ableitenLeitung(LEAD);
+  roomGet(ableiten(CODE), true); list.forEach(c => roomGet(ableiten(c), true));
+  /* offene Server: Räume aus dem Gedächtnis wieder anlegen (Kennung und Anmelde-Schlüssel stehen in der Datei, der Code nicht) */
+  if (OPEN){ try { fs.readdirSync(DATA_DIR).forEach(f => { if (!/\.snap\.json$/.test(f)) return; try { const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8')); if (j && j.v === 5 && /^[0-9a-f]{24}$/.test(j.r || '') && /^[0-9a-f]{64}$/.test(j.a || '') && /^[0-9a-f]{8}$/.test(j.ct || '')) roomGet({ r: j.r, a: Buffer.from(j.a, 'hex'), ct: j.ct }, true, j.name || ''); } catch (e) {} }); } catch (e) {} }
 })();
 
 /* ---------- lokale Adressen ---------- */
@@ -245,13 +289,20 @@ function loadCert(){
   const ips = localIps();
   const c = path.join(HERE, 'feldserver-zertifikat.pem'), k = path.join(HERE, 'feldserver-schluessel.pem');
   const san = ips.map(ip => 'IP:' + ip).concat(['DNS:munggi.local', 'DNS:localhost']).join(',');
+  /* T578: das Zertifikat wird auf dem Telefon als Vertrauensanker abgelegt. Damit sich mit seinem Schlüssel nichts für fremde
+     Adressen ausstellen lässt: keine Unter-Zertifizierungsstellen (pathlen 0), nur private Adressbereiche und die eigenen Namen
+     (nameConstraints), kürzere Laufzeit. --zert-alt erzeugt die frühere Form (falls ein Telefon die neue nicht annimmt). */
+  const privat = ['10.0.0.0/255.0.0.0', '172.16.0.0/255.240.0.0', '192.168.0.0/255.255.0.0', '169.254.0.0/255.255.0.0', '127.0.0.0/255.0.0.0'];
+  const inPrivat = ip => /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+  const nc = 'critical,' + privat.map(x => 'permitted;IP:' + x).concat(ips.filter(ip => !inPrivat(ip)).map(ip => 'permitted;IP:' + ip + '/255.255.255.255'), ['permitted;DNS:munggi.local', 'permitted;DNS:localhost']).join(',');
+  const alt = !!opt.zertAlt;
   const r = spawnSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
-    '-keyout', k, '-out', c, '-days', '760', '-subj', '/CN=Munggi Feldserver/O=Munggi-App',
-    '-addext', 'subjectAltName=' + san, '-addext', 'basicConstraints=critical,CA:TRUE',
-    '-addext', 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign', '-addext', 'extendedKeyUsage=serverAuth'], { encoding: 'utf8' });
+    '-keyout', k, '-out', c, '-days', alt ? '760' : '397', '-subj', '/CN=Munggi Feldserver/O=Munggi-App',
+    '-addext', 'subjectAltName=' + san, '-addext', 'basicConstraints=critical,CA:TRUE' + (alt ? '' : ',pathlen:0')].concat(alt ? [] : ['-addext', 'nameConstraints=' + nc],
+    ['-addext', 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign', '-addext', 'extendedKeyUsage=serverAuth']), { encoding: 'utf8' });
   if (r.status === 0 && fs.existsSync(c)){
     fs.writeFileSync(path.join(HERE, 'feldserver-adressen.txt'), ips.join('\n'));
-    console.log(' Neues Zertifikat «Munggi Feldserver» erzeugt (' + san + ')');
+    console.log(' Neues Zertifikat «Munggi Feldserver» erzeugt (' + san + (alt ? ', frühere Form' : ', beschränkt auf private Adressen, 397 Tage') + ')');
     return { cert: fs.readFileSync(c), key: fs.readFileSync(k), from: c };
   }
   console.log(' HINWEIS: kein Zertifikat gefunden und openssl nicht verfügbar (' + ((r.error && r.error.message) || r.stderr || '').toString().trim().slice(0, 120) + ').');
@@ -261,6 +312,8 @@ function loadCert(){
 }
 const CERT = loadCert();
 const CERT_DER = CERT ? (() => { const m = /-----BEGIN CERTIFICATE-----([^-]+)-----END CERTIFICATE-----/.exec(CERT.cert.toString()); return m ? Buffer.from(m[1].replace(/\s+/g, ''), 'base64') : null; })() : null;
+/* T578: Fingerabdruck (SHA-256) zum Vergleichen mit der Anzeige auf dem Telefon */
+const CERT_FP = CERT_DER ? crypto.createHash('sha256').update(CERT_DER).digest('hex').toUpperCase().replace(/(..)(?=.)/g, '$1:') : '';
 
 /* ---------- statische Dateien (PWA, Anleitung, Zertifikat) ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
@@ -269,14 +322,15 @@ function anleitung(){
   let t;
   try { t = fs.readFileSync(path.join(HERE, 'feldserver-anleitung.html'), 'utf8'); }
   catch (e){ t = '<!DOCTYPE html><meta charset="utf-8"><h1>Munggi Feldserver</h1><p><a href="/munggi-feldserver.cer">Zertifikat laden</a> – danach auf dem Handy installieren und vertrauen; App: https://{{IP}}:{{PORT}}/ – Sitzung: {{IP}}:{{PORT}}</p>'; }
-  return t.replace(/\{\{IP\}\}/g, mainIp()).replace(/\{\{PORT\}\}/g, String(PORT));
+  if (CERT_FP && t.indexOf('{{FP}}') < 0) t = t.replace(/<\/body>|$/i, m0 => '<p style="font:13px/1.5 monospace;word-break:break-all">Fingerabdruck des Zertifikats (SHA-256) – mit der Anzeige auf dem Telefon vergleichen:<br>{{FP}}</p>' + m0);
+  return t.replace(/\{\{IP\}\}/g, mainIp()).replace(/\{\{PORT\}\}/g, String(PORT)).replace(/\{\{FP\}\}/g, CERT_FP);
 }
 function httpResponse(status, ctype, body, extra){
   const b = Buffer.isBuffer(body) ? body : Buffer.from(body);
   return Buffer.concat([Buffer.from('HTTP/1.1 ' + status + '\r\nContent-Type: ' + ctype + '\r\nContent-Length: ' + b.length + '\r\nConnection: close\r\nCache-Control: no-cache\r\n' + (extra || '') + '\r\n'), b]);
 }
 /* ---------- T436: Weltkarten (PMTiles) mit Bereichsanfragen ---------- */
-const CORS = 'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Range, If-Match, If-None-Match, X-Munggi-Code\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges, ETag\r\n';
+const CORS = 'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Range, If-Match, If-None-Match, X-Munggi-Auth\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges, ETag, X-Munggi-Zeit\r\n';
 function pmHeader(fd){
   /* PMTiles-Kopf (127 Byte): Kacheltyp, Zoom, Umgrenzung */
   try {
@@ -319,8 +373,8 @@ function weltServe(sock, method, p, head){
    als Datei geöffnet verwirft der Browser die Antwort (Herkunft «null»), über https darf sie keinen http-Abruf machen.
    Weitergereicht wird nur an die eine Adresse aus --drohne, nur POST und DELETE, nur mit Einsatzcode. */
 const DROHNE = (() => { if (!opt.drohne || INTERNET) return null; try { const u = new URL(String(opt.drohne)); return (u.protocol === 'http:' || u.protocol === 'https:') ? u : null; } catch (e){ return null; } })();
-const DROHNE_CORS = 'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Munggi-Code\r\nAccess-Control-Expose-Headers: Location\r\nAccess-Control-Allow-Methods: POST, DELETE, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\n';
-function drohneAntwort(sock, status, text){ try { sock.end(httpResponse(status, 'text/plain; charset=utf-8', text, DROHNE_CORS)); } catch (e){} }
+const DROHNE_CORS = 'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Munggi-Auth\r\nAccess-Control-Expose-Headers: Location, X-Munggi-Zeit\r\nAccess-Control-Allow-Methods: POST, DELETE, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\n';
+function drohneAntwort(sock, status, text, extra){ try { sock.end(httpResponse(status, 'text/plain; charset=utf-8', text, DROHNE_CORS + (extra || ''))); } catch (e){} }
 function drohneWeiter(sock, dr, body){
   const m = /^\/drohne\/([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)\/whep(?:\/([A-Za-z0-9-]+))?$/.exec(dr.p);
   if (!m || m[1].split('/').some(x => x === '.' || x === '..')) return drohneAntwort(sock, '404 Not Found', 'Nicht gefunden');
@@ -347,9 +401,11 @@ function drohneWeiter(sock, dr, body){
 function drohneBeginn(sock, method, p, head, rest){
   if (method === 'OPTIONS'){ sock.end(Buffer.from('HTTP/1.1 204 No Content\r\n' + DROHNE_CORS + 'Access-Control-Max-Age: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')); return null; }
   if (!DROHNE){ drohneAntwort(sock, '501 Not Implemented', 'Drohnenbild nicht eingerichtet'); return null; }
-  const hm = /^x-munggi-code:\s*(\S+)/im.exec(head); const ip = clientIp(sock, head);
+  const ip = clientIp(sock, head);
   if (failLocked(ip)){ drohneAntwort(sock, '429 Too Many Requests', 'Gesperrt'); return null; }
-  if (!hm || !codeOk(b64urlDec(hm[1]))){ failAdd(ip); drohneAntwort(sock, '403 Forbidden', 'Code fehlt'); return null; }
+  const au = httpAuth(head, method, p);
+  if (au === 'zeit'){ drohneAntwort(sock, '403 Forbidden', 'Zeit', 'X-Munggi-Zeit: ' + Date.now() + '\r\n'); return null; }
+  if (au !== 'ok'){ failAdd(ip); drohneAntwort(sock, '403 Forbidden', 'Anmeldung fehlt'); return null; }
   if (method !== 'POST' && method !== 'DELETE'){ drohneAntwort(sock, '405 Method Not Allowed', 'nicht erlaubt'); return null; }
   const lm = /^content-length:\s*(\d+)/im.exec(head); const need = method === 'POST' ? (lm ? parseInt(lm[1], 10) : 0) : 0;
   if (method === 'POST' && (!need || need > 60000)){ drohneAntwort(sock, '400 Bad Request', 'Angebot fehlt'); return null; }
@@ -388,7 +444,7 @@ function staticResponse(url, helper){
     return CERT_DER ? httpResponse('200 OK', 'application/x-x509-ca-cert', CERT_DER, '')  /* ohne Content-Disposition: iOS zeigt direkt «Profil laden» */ : httpResponse('404 Not Found', 'text/plain; charset=utf-8', 'Kein Zertifikat (Server läuft ohne TLS)');
   if (p === '/munggi-feldserver.pem') return CERT ? httpResponse('200 OK', 'application/x-pem-file', CERT.cert, 'Content-Disposition: attachment; filename="munggi-feldserver.pem"\r\n') : httpResponse('404 Not Found', 'text/plain', 'kein Zertifikat');
   if (p === '/anleitung' || p === '/anleitung.html') return httpResponse('200 OK', 'text/html; charset=utf-8', anleitung());
-  if (p === '/status') return httpResponse('200 OK', 'application/json', JSON.stringify({ feldserver: true, ip: mainIp(), port: PORT, tls: !!CERT, pwa: !!WWW, welt: weltIndex().length }));
+  if (p === '/status') return httpResponse('200 OK', 'application/json', JSON.stringify({ feldserver: true, v: 5, ip: mainIp(), port: PORT, tls: !!CERT, fp: CERT_FP, pwa: !!WWW, welt: weltIndex().length }));
   if (helper && p === '/') return httpResponse('200 OK', 'text/html; charset=utf-8', anleitung());
   if (WWW){
     const name = (p === '/' || p === '/index.html') ? 'index.html' : p.replace(/^\/+/, '');
@@ -427,37 +483,27 @@ const typeRe = /"t"\s*:\s*"([a-z_]{1,16})"/;
 const encRe = /^\{"e"\s*:\s*1\b/, kindRe = /"k"\s*:\s*"([a-z_]{1,10})"/, trRe = /"tr"\s*:\s*(\d+)/, sameRe = /"same"\s*:\s*1\b/;
 function route(from, msg){
   const head = msg.length > 400 ? msg.slice(0, 400) : msg;
-  let neu = false; if (!from.actor){ const am = actorRe.exec(head); if (am){ from.actor = am[1]; neu = true; } }
-  /* T576: die Kennung gehört zur Verbindung – eine Nachricht, die oben eine andere Kennung nennt, wird verworfen.
-     Geprüft wird das oberste Feld (Klartext: actor, Hülle: from); kleine Nachrichten zerlegt, grosse am Anfang. */
-  else {
-    let fremd = null;
-    if (encRe.test(head)){ const fm = /"from"\s*:\s*"([^"]{0,64})"/.exec(head); if (fm && fm[1] !== from.actor) fremd = fm[1]; }
-    else if (msg.length <= 65536){ let o = null; try { o = JSON.parse(msg); } catch (e) {} if (o && typeof o === 'object' && typeof o.actor === 'string' && o.actor !== from.actor) fremd = o.actor; }
-    else { const am = actorRe.exec(head); if (am && am[1] !== from.actor) fremd = am[1]; }
-    if (fremd !== null){ from.fremdN = (from.fremdN || 0) + 1; if (from.fremdN === 1){ console.log(new Date().toISOString(), '! Nachricht unter fremder Kennung verworfen'); sendText(from, JSON.stringify({ t: 'relay_err', code: 'actor', msg: 'Nachricht unter fremder Kennung verworfen' })); } return; }
-  }
-  const r = from.room; const tyM = typeRe.exec(head); let ty = tyM ? tyM[1] : ''; let enc = false;
-  if (!ty && encRe.test(head)){ enc = true; const km = kindRe.exec(head); ty = km ? (km[1] === 'p' ? 'peer' : km[1]) : 'enc'; }
-  /* T432: Raum-Gedächtnis und Leitung */
+  const r = from.room;
+  /* Leitung: Raumverwaltung (Klartext, nur an den Server) */
+  if (!encRe.test(head)){ if (r && from.lead && typeRe.test(head) && typeRe.exec(head)[1] === 'relay_ctl'){ let m = null; try { m = JSON.parse(msg); } catch (e) {} if (m) relayCtl(from, m); } return; }
+  /* T576 · T578: die Kennung gehört zur Verbindung (seit T578 aus der Anmeldung) – eine Hülle unter anderer Kennung wird verworfen */
+  { const fm = /"from"\s*:\s*"([^"]{0,64})"/.exec(head);
+    if (!fm || fm[1] !== from.actor){ from.fremdN = (from.fremdN || 0) + 1; if (from.fremdN === 1){ console.log(new Date().toISOString(), '! Nachricht unter fremder Kennung verworfen'); sendText(from, JSON.stringify({ t: 'relay_err', code: 'actor', msg: 'Nachricht unter fremder Kennung verworfen' })); } return; } }
+  /* T474: nur die Art ist sichtbar */
+  const km = kindRe.exec(head); const ty = km ? (km[1] === 'p' ? 'peer' : km[1]) : 'enc';
   if (r){
-    if (ty === 'relay_ctl'){ let m = null; try { m = JSON.parse(msg); } catch (e) {} if (m) relayCtl(from, m); return; }
     if (ty === 'snap'){
       const toRelay = /"to"\s*:\s*"relay"/.test(head);
       if (sameRe.test(head)){ if (r.snap) r.dirty = false; if (toRelay) return; }   /* T474: «unverändert» – der gemerkte Stand gilt weiter */
-      else if (enc){ if (msg.length < MAX_FRAME){ snapStoreEnc(r, msg); if (toRelay) return; } }
-      else {
-        let m = null; try { m = JSON.parse(msg); } catch (e) {}
-        if (m && (m.gz || m.state)){ snapStore(r, m); if (m.to === 'relay') return; }   /* an den Server adressiert: nur merken */
-      }
+      else if (msg.length < MAX_FRAME){ snapStoreEnc(r, msg); if (toRelay) return; }
     } else if (ty === 'snap_req'){
-      /* leerer Raum: gespeicherten Stand liefern; sonst erst, wenn der Beitretende dreimal vergeblich gefragt hat (tries ≥ 3) */
-      const trM = (enc ? trRe : /"tries"\s*:\s*(\d+)/).exec(head); const tries = trM ? parseInt(trM[1], 10) : 0;
+      /* leerer Raum: gespeicherten Stand liefern; sonst erst, wenn der Beitretende dreimal vergeblich gefragt hat (tr ≥ 3) */
+      const trM = trRe.exec(head); const tries = trM ? parseInt(trM[1], 10) : 0;
       if (r.snap && (r.clients.size <= 1 || tries >= 3)){ const out = snapServe(r, from.actor || ''); if (out){ sendTo(from, out); if (r.clients.size <= 1) return; } }
     } else if (ty === 'pos'){ holdPos(r, from.actor, msg); }                                   /* T536: letzte Position je Gerät */
-    else if (ty === 'm' || (ty === 'chat' && !toRe.test(head))){ holdMsg(r, msg); r.dirty = true; }   /* T536: Nachrichten an alle, 24 h */
-    else if (ty && !/^(hello|peer|bye|pong|ping)$/.test(ty)) r.dirty = true;
-    if (neu) holdServe(r, from);   /* T536: das Gerät hat sich gemeldet → Vorgehaltenes zustellen (vor der Weitergabe seiner eigenen Nachricht an andere) */
+    else if (ty === 'm'){ holdMsg(r, msg); r.dirty = true; }                                  /* T536: Nachrichten an alle, 24 h */
+    else if (ty !== 'peer') r.dirty = true;
+    if (from.holdDue){ from.holdDue = false; holdServe(r, from); }   /* T536: das Gerät hat sich gemeldet → Vorgehaltenes zustellen (vor der Weitergabe seiner eigenen Nachricht an andere) */
   }
   const tm = toRe.exec(head);
   if (tm){
@@ -468,6 +514,27 @@ function route(from, msg){
     if (tm[1] === 'relay') return;
   }
   broadcast(from, msg);
+}
+
+/* T578: Antwort auf die Frage prüfen. Erst danach gehört die Verbindung zum Raum. */
+function anmelden(sock, msg){
+  if (msg.length > 800 || !/^\{\s*"t"\s*:\s*"relay_antwort"/.test(msg)) return;   /* alles andere vor der Anmeldung: still verworfen */
+  let m = null; try { m = JSON.parse(msg); } catch (e) {}
+  const weg = text => { failAdd(sock.ip); sendText(sock, JSON.stringify({ t: 'relay_err', code: 'code', msg: text })); try { sock.end(Buffer.from([0x88, 0])); } catch (e) {} try { sock.destroy(); } catch (e) {} };
+  if (!m || typeof m.actor !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(m.actor) || m.actor === 'relay' || typeof m.h !== 'string') return weg('Anmeldung unvollständig');
+  let room = rooms.get(sock.rk) || null, a = room ? room.a : null, neu = null;
+  if (!room){
+    if (!OPEN || !/^[0-9a-f]{64}$/.test(String(m.a || '')) || !/^[0-9a-f]{8}$/.test(String(m.ct || ''))) return weg('Raum nicht freigegeben');
+    a = Buffer.from(m.a, 'hex'); neu = { r: sock.rk, a, ct: String(m.ct) };
+  }
+  if (!gleich(hmac(a, 'ws|' + sock.nonce + '|' + m.actor).toString('hex'), m.h)) return weg('Falscher Einsatzcode');
+  if (neu) room = roomGet(neu, true);
+  clearTimeout(sock.anmTimer); sock.ok = true; sock.actor = m.actor; sock.holdDue = true;
+  sock.lead = !!(LEADK && typeof m.l === 'string' && gleich(hmac(LEADK.la, 'leitung|' + sock.nonce).toString('hex'), m.l));
+  clients.add(sock); sock.room = room; room.clients.add(sock);
+  console.log(new Date().toISOString(), '+ Teilnehmer angemeldet' + (sock.encrypted ? ' (wss)' : ' (ws)') + ' · Raum ' + raumName(room) + ' (' + room.clients.size + ' im Raum, ' + clients.size + ' gesamt)' + (sock.lead ? ' · Leitung' : ''));
+  sendText(sock, JSON.stringify({ t: 'relay', v: 5, hold: 1, drohne: DROHNE ? 1 : 0, enc: 1, r: room.r, name: room.name, n: room.clients.size, hasSnap: !!room.snap, snapAt: room.snapAt, allow: { d2t: room.d2t, t2d: room.t2d }, lead: sock.lead, open: OPEN, rooms: rooms.size, zeit: Date.now() }));
+  if (sock.lead) sendText(sock, roomsMsg());
 }
 
 /* Eine (Klartext- oder TLS-)Verbindung bedienen: HTTP-Kopf lesen, dann WebSocket oder statische Antwort */
@@ -497,10 +564,12 @@ function handleStream(sock, helper){
         if (p0 === '/welt' || p0.startsWith('/welt/') || p0 === '/karten' || p0.startsWith('/karten/')){   /* T436 · T537 */
           clearTimeout(upgradeTimer);
           const istKarten = p0 === '/karten' || p0.startsWith('/karten/');
-          if ((INTERNET || istKarten) && method !== 'OPTIONS'){   /* T536: nur mit Einsatzcode (Kopf «X-Munggi-Code», base64url) · T576: Kartenpakete immer */
-            const ip = clientIp(sock, head); const hm = /^x-munggi-code:\s*(\S+)/im.exec(head);
+          if ((INTERNET || istKarten) && method !== 'OPTIONS'){   /* T536 · T576 · T578: nur mit Anmeldung (Kopf «X-Munggi-Auth») – Kartenpakete immer, Weltkarten im Internet-Betrieb */
+            const ip = clientIp(sock, head);
             if (failLocked(ip)){ sock.end(httpResponse('429 Too Many Requests', 'text/plain; charset=utf-8', 'Gesperrt', CORS)); return; }
-            if (!hm || !codeOk(b64urlDec(hm[1]))){ failAdd(ip); sock.end(httpResponse('403 Forbidden', 'text/plain; charset=utf-8', 'Code fehlt', CORS)); return; }
+            const au = httpAuth(head, method, p0);
+            if (au === 'zeit'){ sock.end(httpResponse('403 Forbidden', 'text/plain; charset=utf-8', 'Zeit', CORS + 'X-Munggi-Zeit: ' + Date.now() + '\r\n')); return; }
+            if (au !== 'ok'){ failAdd(ip); sock.end(httpResponse('403 Forbidden', 'text/plain; charset=utf-8', 'Anmeldung fehlt', CORS)); return; }
           }
           if (istKarten) dateiServe(sock, method, p0, head, KARTEN_DIR, '/karten/', /\.(kocoamap|pmtiles|mbtiles|tiff?|kmz)$/i); else weltServe(sock, method, p0, head);
           return;
@@ -511,29 +580,21 @@ function handleStream(sock, helper){
       }
       if (helper){ sock.end(httpResponse('403 Forbidden', 'text/plain', 'Sitzung nur auf dem Hauptport')); return; }
       const keyM = /sec-websocket-key:\s*(.+)/i.exec(head);
-      const codeM = /[?&]code=([^&\s]*)/.exec(url);
-      /* T536: Einsatzcode im Kopf der Verbindung – «Sec-WebSocket-Protocol: munggi, c.<Code>, l.<Leitungs-Code>» (base64url) */
-      const ip = clientIp(sock, head); const protM = /^sec-websocket-protocol:\s*(.+)$/im.exec(head); const prot = protM ? protM[1].split(',').map(x => x.trim()) : [];
-      const subOk = prot.includes('munggi'); const subC = prot.find(x => x.startsWith('c.')), subL = prot.find(x => x.startsWith('l.'));
+      const ip = clientIp(sock, head);
       if (failLocked(ip)){ sock.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\nGesperrt'); return; }
-      if (INTERNET && keyM && (codeM || !subOk || !subC)){ failAdd(ip); sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nCode nur im Kopf der Verbindung'); return; }
-      let code = '';
-      /* T322 (Audit Befund 3): fehlerhafte Kodierung (z. B. «%») warf eine Ausnahme und beendete den ganzen Prozess */
-      try { code = (subOk && subC) ? b64urlDec(subC.slice(2)) : (codeM ? decodeURIComponent(codeM[1]) : ''); } catch (e){ sock.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nUngültiger Code'); return; }
-      const room = keyM && code ? (rooms.get(code) || (OPEN && codeLang(code) ? roomGet(code, true) : null)) : null;   /* T432: Raum = Einsatzcode */
-      if (!keyM || !room){
-        if (keyM) failAdd(ip);
-        sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n' + (keyM ? (rooms.size > 1 || OPEN ? 'Raum nicht freigegeben' : 'Falscher Einsatzcode') : 'Kein WebSocket'));
-        return;
-      }
-      let lead = ''; try { const lm = /[?&]lead=([^&\s]*)/.exec(url); lead = (subOk && subL) ? b64urlDec(subL.slice(2)) : (lm && !INTERNET ? decodeURIComponent(lm[1]) : ''); } catch (e) {}
-      sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + wsAccept(keyM[1].trim()) + '\r\n' + (subOk ? 'Sec-WebSocket-Protocol: munggi\r\n' : '') + '\r\n');
+      if (!keyM){ sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nKein WebSocket'); return; }
+      /* T578: in der Adresse steht nur die Raum-Kennung (?r=…). Die frühere Form (?code=…, Kopf «c.<Code>») wird nicht mehr angenommen. */
+      const rM = /[?&]r=([0-9a-f]{24})(?:&|$)/.exec(url);
+      if (!rM){ sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n' + (/[?&]code=/.test(url) || /^sec-websocket-protocol:.*\bc\./im.test(head) ? 'Alter App-Stand: dieser Server verlangt die Anmeldung ab T578' : 'Raum fehlt')); return; }
+      const room = rooms.get(rM[1]) || null;   /* T432: Raum */
+      if (!room && !OPEN){ failAdd(ip); sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n' + (rooms.size > 1 ? 'Raum nicht freigegeben' : 'Falscher Einsatzcode')); return; }
+      sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + wsAccept(keyM[1].trim()) + '\r\n\r\n');
       upgraded = true; clearTimeout(upgradeTimer);
       try { sock.setKeepAlive(true, 30000); } catch (e) {}   /* T310: tote Mobilfunk-Verbindungen erkennen */
-      clients.add(sock); sock.room = room; room.clients.add(sock); sock.lead = !!(LEAD && lead === LEAD);
-      console.log(new Date().toISOString(), '+ Teilnehmer verbunden' + (sock.encrypted ? ' (wss)' : ' (ws)') + ' · Raum ' + raumName(room) + ' (' + room.clients.size + ' im Raum, ' + clients.size + ' gesamt)' + (sock.lead ? ' · Leitung' : ''));
-      sendText(sock, JSON.stringify({ t: 'relay', v: 4, hold: 1, drohne: DROHNE ? 1 : 0, enc: INTERNET ? 1 : 0, room: room.code, name: room.name, n: room.clients.size, hasSnap: !!room.snap, snapAt: room.snapAt, allow: { d2t: room.d2t, t2d: room.t2d }, lead: sock.lead, open: OPEN, rooms: rooms.size }));
-      if (sock.lead) sendText(sock, roomsMsg());
+      /* Frage: Zufallswert, den das Gerät mit dem Anmelde-Schlüssel beantwortet (neu: 1 = offener Server, Raum wird mit der Antwort angelegt) */
+      sock.nonce = crypto.randomBytes(16).toString('hex'); sock.ip = ip; sock.rk = rM[1]; sock.ok = false;
+      sock.anmTimer = setTimeout(() => { if (!sock.ok){ try { sock.destroy(); } catch (e) {} } }, 10000);
+      sendText(sock, JSON.stringify({ t: 'relay_frage', v: 5, n: sock.nonce, zeit: Date.now(), neu: room ? 0 : 1 }));
     }
     for (;;){
       if (buf.length < 2) return;
@@ -559,14 +620,15 @@ function handleStream(sock, helper){
         if (fragBytes > MAX_FRAME){ sock.destroy(); return; }
         if (fin){
           const msg = Buffer.concat(fragments).toString('utf8'); fragments = []; fragBytes = 0;
+          if (!sock.ok){ anmelden(sock, msg); if (!sock.ok && sock.destroyed) return; continue; }   /* T578: vor der Anmeldung wird nichts zugestellt */
           /* T310: Klartext-Ping der App (Mobilfunk-Wächter) nur dem Absender mit Pong beantworten – nicht verteilen */
           if (msg.length < 200 && /"t"\s*:\s*"ping"/.test(msg)){ sendText(sock, '{"t":"pong"}'); continue; }
           /* T322: Rate je Verbindung */
           const nowS = Date.now() / 1000 | 0; if (sock.rateSec !== nowS){ sock.rateSec = nowS; sock.rateN = 0; }
           if (++sock.rateN > MAX_RATE){ if (sock.rateN === MAX_RATE + 1) console.log(new Date().toISOString(), '! Zu viele Nachrichten – gedrosselt'); continue; }
-          /* T536: im Internet-Betrieb nur verschlüsselte Hüllen (Passphrase Pflicht); die Raumverwaltung der Leitung bleibt Klartext */
-          if (INTERNET && !encRe.test(msg.length > 12 ? msg.slice(0, 12) : msg) && !(sock.lead && /^\{\s*"t"\s*:\s*"relay_ctl"/.test(msg))){
-            if (!sock.klarGemeldet){ sock.klarGemeldet = true; sendText(sock, JSON.stringify({ t: 'relay_err', code: 'enc', msg: 'Dieser Server nimmt nur verschlüsselte Sitzungen an – Passphrase setzen' })); }
+          /* T578: nur verschlüsselte Hüllen; die Raumverwaltung der Leitung bleibt Klartext */
+          if (!encRe.test(msg.length > 12 ? msg.slice(0, 12) : msg) && !(sock.lead && /^\{\s*"t"\s*:\s*"relay_ctl"/.test(msg))){
+            if (!sock.klarGemeldet){ sock.klarGemeldet = true; sendText(sock, JSON.stringify({ t: 'relay_err', code: 'enc', msg: 'Dieser Server nimmt nur verschlüsselte Nachrichten an (App-Stand ab T578)' })); }
             continue;
           }
           route(sock, msg);
@@ -574,7 +636,7 @@ function handleStream(sock, helper){
       }
     }
   });
-  const drop = () => { clearTimeout(upgradeTimer); if (clients.delete(sock)){ if (sock.room){ const r = sock.room; r.clients.delete(sock); if (r.snap) roomPersist(r, true);
+  const drop = () => { clearTimeout(upgradeTimer); clearTimeout(sock.anmTimer); if (clients.delete(sock)){ if (sock.room){ const r = sock.room; r.clients.delete(sock); if (r.snap) roomPersist(r, true);
       /* T474: geht ein Teilnehmer und der Stand ist nicht aktuell, gleich nachfragen (statt bis zu SNAP_SEC zu warten) */
       if (r.clients.size && r.dirty && Date.now() - r.lastAsk > Math.min(20000, SNAP_SEC * 1000)) snapAsk(r); } console.log(new Date().toISOString(), '- Teilnehmer getrennt (' + clients.size + ' aktiv)'); } };
   sock.on('close', drop);
@@ -600,13 +662,14 @@ server.listen(PORT, INTERNET ? '127.0.0.1' : '0.0.0.0', () => {   /* T536: im In
   console.log('==============================================');
   console.log(' Munggi Feldserver läuft');
   console.log(' Port:        ' + PORT + (CERT ? '  (ws:// und wss:// – Zertifikat: ' + CERT.from + ')' : '  (nur ws://, ohne TLS)'));
-  console.log(' Einsatzcode: ' + (INTERNET ? '(gesetzt – wird nicht angezeigt)' : CODE + (CODE_GEWUERFELT ? '   (gewürfelt – eigenen Code als 2. Argument, mit --code oder MUNGGI_CODE setzen)' : '')) + (KURZ ? '   ⚠ --kurz: kurze Codes zugelassen (nur Übung)' : ''));
-  if (rooms.size > 1 || OPEN) console.log(' Räume:       ' + (INTERNET ? rooms.size + ' Räume' : Array.from(rooms.keys()).join(', ')) + (OPEN ? '  (+ neue Codes eröffnen Räume)' : '') + (LEAD ? '  · Leitungs-Code gesetzt' : '  · kein Leitungs-Code (--lead)'));
+  console.log(' Einsatzcode: ' + (INTERNET ? '(gesetzt – wird nicht angezeigt)' : (SCHL_RE.test(CODE) ? '(Raum-Schlüssel – der Server kennt den Code nicht)' : CODE) + (CODE_GEWUERFELT ? '   (gewürfelt – eigenen Code als 2. Argument, mit --code oder MUNGGI_CODE setzen)' : '')) + (KURZ ? '   ⚠ --kurz: kurze Codes zugelassen (nur Übung)' : ''));
+  if (rooms.size > 1 || OPEN) console.log(' Räume:       ' + rooms.size + ' Räume' + (OPEN ? '  (+ neue Codes eröffnen Räume)' : '') + (LEAD ? '  · Leitungs-Code gesetzt' : '  · kein Leitungs-Code (--lead)'));
   console.log(' Gedächtnis:  ' + DATA_DIR + '  (Schnappschuss alle ' + SNAP_SEC + ' s; letzte Position je Gerät, Nachrichten 24 h; ' + (HALTEN ? 'Ablauf nach ' + HALTEN + ' Tagen' : 'kein Ablauf') + ')');
-  if (INTERNET && CODE === 'MUNGGI'){ console.log(' ABBRUCH: Internet-Betrieb mit dem Standardcode ist nicht erlaubt – eigenen Einsatzcode setzen (2. Argument, --code oder MUNGGI_CODE).'); process.exit(2); }
-  if (INTERNET) console.log(' Internet:    Code nur im Kopf der Verbindung · Sperre nach ' + FAIL_MAX + ' Fehlversuchen · nur verschlüsselte Sitzungen · /welt/ und /karten/ nur mit Code');
-  else console.log(' Schutz:      Sperre nach ' + FAIL_MAX + ' Fehlversuchen je Adresse (' + Math.round(FAIL_LOCK / 60000) + ' min) · /karten/ nur mit Code');
-  if (opt.drohne) console.log(DROHNE ? ' Drohnenbild: /drohne/<Name>/whep → ' + DROHNE.origin + DROHNE.pathname.replace(/\/+$/, '') + '  (nur mit Einsatzcode)' : ' Drohnenbild: nicht eingerichtet (' + (INTERNET ? 'nicht im Betrieb --internet' : 'Adresse ungültig: ' + opt.drohne) + ')');
+  console.log(' Anmeldung:   Frage und Antwort – der Code geht nie über das Netz · nur verschlüsselte Nachrichten · App-Stand ab T578');
+  if (INTERNET) console.log(' Internet:    Sperre nach ' + FAIL_MAX + ' Fehlversuchen · /welt/ und /karten/ nur mit Anmeldung');
+  else console.log(' Schutz:      Sperre nach ' + FAIL_MAX + ' Fehlversuchen je Adresse (' + Math.round(FAIL_LOCK / 60000) + ' min) · /karten/ nur mit Anmeldung');
+  if (CERT_FP) console.log(' Zertifikat:  SHA-256 ' + CERT_FP);
+  if (opt.drohne) console.log(DROHNE ? ' Drohnenbild: /drohne/<Name>/whep → ' + DROHNE.origin + DROHNE.pathname.replace(/\/+$/, '') + '  (nur mit Anmeldung)' : ' Drohnenbild: nicht eingerichtet (' + (INTERNET ? 'nicht im Betrieb --internet' : 'Adresse ungültig: ' + opt.drohne) + ')');
   try { console.log(' Kartenpakete: ' + KARTEN_DIR + '  (/karten/index.json)'); } catch (e){}
   try { const n = weltIndex().length; console.log(' Weltkarten:  ' + WELT_DIR + '  (' + n + ' Datei' + (n === 1 ? '' : 'en') + ' · /welt/index.json)'); } catch (e){}
   console.log(' Teilnehmer verbinden sich mit  ' + mainIp() + ':' + PORT);

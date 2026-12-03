@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <script>
 (function(){
-  var BUILD = 'T584-2026-12-02';
+  var BUILD = 'T585-2026-12-03';
   BUILD += '-mobil'; window.__KOCOA_BUILD = BUILD; window.__KOCOA_MOBILE = true;
   var APP_COPYRIGHT = '© Rafael 2026';
   window.APP_COPYRIGHT = APP_COPYRIGHT;
@@ -2536,14 +2536,16 @@ Object.keys(K_LAZY_GLOBALS).forEach(g => {
   };
   K.id = function(s){ return String(s == null ? '' : s).replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 64); };
   K.zahl = function(v, d){ var n = Number(v); return (v == null || v === '' || !isFinite(n)) ? (d == null ? 0 : d) : n; };
-  var ZAHL = ['rotation', 'scale', 'weight', 'lineWeight', 'fillAlpha', 'radius', 'range', 'minElev', 'maxElev', 'ceiling', 'obsHeight', 'targetHeight', 'opacity', 'freqMHz', 'txPowerW', 'rxSensDbm', 'fadeMarginDb', 'lineWidthM', 'strokeScale'];
+  var ZAHL = ['rotation', 'scale', 'weight', 'lineWeight', 'fillAlpha', 'radius', 'range', 'minElev', 'maxElev', 'ceiling', 'obsHeight', 'targetHeight', 'opacity', 'freqMHz', 'txPowerW', 'rxSensDbm', 'fadeMarginDb', 'lineWidthM', 'strokeScale', 'fillOpacity', 'fontSize', 'stepM'];
+
+  function keineZahl(v){ return v != null && typeof v !== 'number' && (typeof v !== 'string' || (v !== '' && !isFinite(Number(v)))); }
   K.objekt = function(d){
     if (!d || typeof d !== 'object') return d;
     Object.keys(d).forEach(function(k){
       var v = d[k];
-      if (typeof v === 'string' && v && /color$/i.test(k) && typeof safeColor === 'function'){ var c = safeColor(v, '#3498db'); if (c !== v.trim()){ d[k] = c; K.S.feld++; } }
+      if (v != null && v !== '' && /color$/i.test(k) && typeof safeColor === 'function'){ var c = safeColor(v, '#3498db'); if (typeof v !== 'string' || c !== v.trim()){ d[k] = c; K.S.feld++; } }
     });
-    ZAHL.forEach(function(k){ var v = d[k]; if (typeof v === 'string' && v !== '' && !isFinite(Number(v))){ delete d[k]; K.S.feld++; } });
+    ZAHL.forEach(function(k){ if (keineZahl(d[k])){ delete d[k]; K.S.feld++; } });
     var lg = d.attrs && typeof d.attrs === 'object' && d.attrs.lage;
     if (lg && typeof lg === 'object' && lg.nr != null && typeof lg.nr !== 'number'){ var nr = String(lg.nr).replace(/[^A-Za-z0-9 ._\/-]/g, '').slice(0, 12); if (nr !== lg.nr){ lg.nr = nr; K.S.feld++; } }
     return d;
@@ -17594,7 +17596,7 @@ function avalSubAtElevation(info, elevM, level){
 }
 
 function avalSlopeText(sp){ if (!sp || sp.maxSlope == null) return '–'; const h = Math.round(sp.maxSlope), s = sp.maxSlopeOn != null ? Math.round(sp.maxSlopeOn) : null; return (s != null && h - s > 2) ? 'Spur ' + s + '° · Hang ' + h + '°' : h + '°'; }
-function avalLevelText(level, sub){ return level ? String(level) + (sub > 0.1 ? '+' : sub < -0.1 ? '−' : '') : ''; }
+function avalLevelText(level, sub){ level = Number(level); return level ? String(level) + (sub > 0.1 ? '+' : sub < -0.1 ? '−' : '') : ''; }
 
 async function loadAvalancheBulletin(force){
   if (avalState && !force) return avalState;
@@ -18344,7 +18346,7 @@ function buildAvalAssessPrintHTML(a){
   const esc = verhEsc;
   const row = (k, v) => `<div class="vRow"><span>${k}</span><span>${v}</span></div>`;
   let h = '<h3>📋 ' + t('Eigene Lawinenbeurteilung') + '</h3>';
-  if (a.level) h += row(t('Lawinengefahr'), `<b style="color:${AVAL_COLORS[a.level]};">${t('Stufe')} ${a.level}${a.levelMod === '-' ? '−' : (a.levelMod || '')} ${esc(t(String(AVAL_WORDS[a.level] || '').split(' ').slice(1).join(' ')))}</b>`);
+  if (a.level) h += row(t('Lawinengefahr'), `<b style="color:${safeColor(AVAL_COLORS[a.level], '#888888')};">${t('Stufe')} ${escapeHtml(String(a.level))}${a.levelMod === '-' ? '−' : escapeHtml(String(a.levelMod || ''))} ${esc(t(String(AVAL_WORDS[a.level] || '').split(' ').slice(1).join(' ')))}</b>`);
   const probs = Object.keys(AVAL_PROB_LABELS).filter(k => a.problems[k].on)
     .map(k => t(AVAL_PROB_LABELS[k]) + (a.problems[k].tend ? ' ' + AVAL_TEND_ARROW[a.problems[k].tend] : ''));
   if (probs.length) h += row(t('Hauptproblem'), esc(probs.join(', ')));
@@ -20726,7 +20728,7 @@ function createFireDome(latlng, params){
   const wl = getActiveWorkLayer();
   if (!wl) return;
 
-  const fillOpacity = params.fillOpacity != null ? params.fillOpacity : 0.08;
+  const fillOpacity = params.fillOpacity != null ? safeNum(params.fillOpacity, 0.08, 0, 1) : 0.08;
   const groundRadius = Math.max(params.range * Math.cos(params.minElev * Math.PI / 180), 10);
   const groundLayer = L.circle(latlng, {
     radius: groundRadius,
@@ -21046,10 +21048,10 @@ function buildProfileSVG(dist, elev, opts = {}){
       const segPts = [];
       dist.forEach((d, k) => { if (d >= sp.a - 1 && d <= sp.b + 1) segPts.push(toXY(d, elev[k]).map(v => v.toFixed(1)).join(',')); });
       spotSvg += `<g class="avalSpotMark" data-spot="${i}" style="cursor:pointer;">
-        <rect x="${xa.toFixed(1)}" y="${pad}" width="${w.toFixed(1)}" height="${height - 2 * pad}" fill="${sp.color}" fill-opacity="0.16"/>
-        <rect x="${xa.toFixed(1)}" y="${(height - pad - 5).toFixed(1)}" width="${w.toFixed(1)}" height="5" fill="${sp.color}"/>
-        ${segPts.length > 1 ? `<polyline points="${segPts.join(' ')}" fill="none" stroke="${sp.color}" stroke-width="4" stroke-linecap="round"/>` : ''}
-        <text x="${(xa + w / 2).toFixed(1)}" y="${(pad + 12).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${sp.color}" style="paint-order:stroke;stroke:#161616;stroke-width:3px;">S${sp.no || (i + 1)}</text>
+        <rect x="${xa.toFixed(1)}" y="${pad}" width="${w.toFixed(1)}" height="${height - 2 * pad}" fill="${safeColor(sp.color, '#888888')}" fill-opacity="0.16"/>
+        <rect x="${xa.toFixed(1)}" y="${(height - pad - 5).toFixed(1)}" width="${w.toFixed(1)}" height="5" fill="${safeColor(sp.color, '#888888')}"/>
+        ${segPts.length > 1 ? `<polyline points="${segPts.join(' ')}" fill="none" stroke="${safeColor(sp.color, '#888888')}" stroke-width="4" stroke-linecap="round"/>` : ''}
+        <text x="${(xa + w / 2).toFixed(1)}" y="${(pad + 12).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${safeColor(sp.color, '#888888')}" style="paint-order:stroke;stroke:#161616;stroke-width:3px;">S${escapeHtml(sp.no || (i + 1))}</text>
       </g>`;
     });
   }
@@ -22296,7 +22298,7 @@ async function runChokeScan(){
     document.getElementById('chokeLegMeta').innerHTML = (total
       ? `${total} Choke Points<br>Engstelle = Verengung (breit→schmal→breit, ein Marker pro Abschnitt) bzw. Strassenende<br>Strassen © swisstopo · Kunstbauten/Pässe © OSM · Planungshilfe`
       : 'Keine Choke Points im Ausschnitt gefunden (weiter hineinzoomen?)<br>© swisstopo / OSM') +
-      (osmFailed ? `<br><span style="color:#e8a05a;">⚠ Kunstbauten/Pässe (OSM): ${osmFailed}</span>` : '');
+      (osmFailed ? `<br><span style="color:#e8a05a;">⚠ Kunstbauten/Pässe (OSM): ${escapeHtml(osmFailed)}</span>` : '');
     document.getElementById('chokeLegend').classList.add('visible');
   } catch (err){
     clearChokeScan();
@@ -23990,6 +23992,18 @@ const ROUTE_THREAT = {
 const ROUTE_LOAD_REF_KG = 20;
 function routePlanDefault(){ return { season:null, date:'', start:'', mode:'vor', arrive:'', zweck:'', loadKg:ROUTE_LOAD_REF_KG, threat:'normal', haltEvery:0, haltMin:0, halts:[] }; }
 function routePlan(obj){ if (!obj.plan || typeof obj.plan !== 'object') obj.plan = routePlanDefault(); return obj.plan; }
+
+function routePlanSauber(p){
+  if (!p || typeof p !== 'object') return p;
+  const z = (v, d) => (v == null || v === '') ? v : ((typeof v !== 'object' && typeof v !== 'boolean' && isFinite(Number(v))) ? v : d);
+  p.date = (typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) ? p.date : '';
+  ['start', 'arrive'].forEach(k => { p[k] = (typeof p[k] === 'string' && /^\d{1,2}:\d{2}(:\d{2})?$/.test(p[k])) ? p[k] : ''; });
+  p.loadKg = z(p.loadKg, ROUTE_LOAD_REF_KG); p.haltEvery = z(p.haltEvery, 0); p.haltMin = z(p.haltMin, 0);
+  if (p.uav && typeof p.uav === 'object') ['alt', 'rthAlt', 'minClear', 'speed', 'climb', 'descent', 'batteryMin', 'reservePct', 'maxDist', 'linkFreq', 'linkEirp', 'linkRange', 'gcsH'].forEach(k => { if (z(p.uav[k], null) === null && p.uav[k] != null) delete p.uav[k]; });
+  if (p.wp && typeof p.wp === 'object') Object.keys(p.wp).forEach(i => { const w = p.wp[i]; if (!w || typeof w !== 'object'){ delete p.wp[i]; return; } ['alt', 'heading', 'hover'].forEach(k => { if (z(w[k], null) === null && w[k] != null) w[k] = null; }); });
+  if (Array.isArray(p.decisions)) p.decisions = p.decisions.filter(d => d && typeof d === 'object').map(d => { d.wp = parseInt(d.wp, 10) || 0; return d; });
+  return p;
+}
 
 function routeSeason(obj){
   const p = (obj && obj.plan) || {};
@@ -27759,7 +27773,7 @@ function buildLOSPopup(obj){
         <option value="surface_approx" disabled>Oberfläche/DSM (kein abfragbarer öffentlicher Dienst gefunden)</option>
       </select>
     </div>
-    ${obj.basisError ? `<div class="dep-row" style="color:var(--k-danger);font-size:11px;">⚠ ${obj.basisError}</div>` : ''}
+    ${obj.basisError ? `<div class="dep-row" style="color:var(--k-danger);font-size:11px;">⚠ ${escapeHtml(obj.basisError)}</div>` : ''}
     ${(obj.basis === 'surface_approx' && !obj.basisError && obj.loaded) ? `<div class="dep-row" style="color:#8bab5f;font-size:11px;">🌲 ${obj.vegCells ? obj.vegCells.length : 0} Vegetationshöhen-Werte im Bereich, ${obj.elev.filter((e,i)=>e!==obj.rawElev[i]).length} von ${obj.elev.length} Profilpunkten mit Aufschlag (max. +${Math.max(0, ...obj.elev.map((e,i)=>e-obj.rawElev[i])).toFixed(1)}m).</div>` : ''}
     ${body}
     <div class="dep-actions"><button class="dep-delete">🗑 Löschen</button></div>
@@ -29968,10 +29982,10 @@ function buildFormationFormHTML(cfg){
         <div class="dep-row"><label>${t('Modifikator 1')}</label><select class="fm-mod1">${app6ModOptions(f.set, 1, f.mod1)}</select></div>
         <div class="dep-row"><label>${t('Modifikator 2')}</label><select class="fm-mod2">${app6ModOptions(f.set, 2, f.mod2)}</select></div>
         <div class="dep-row"><label>${t('Mobilität')} (R)</label><select class="fm-mobility">${opt(APP6_MOBILITY_OPTIONS, APP6_MOBILITY_OPTIONS.some(o => o[0] === f.amp) ? f.amp : '00')}</select></div>
-        <div class="dep-row"><label>Q · ${t('Richtung')}</label><input type="number" class="fm-direction" min="0" max="359" step="1" value="${cfg.direction === '' || cfg.direction == null ? '' : cfg.direction}" placeholder="–"><span class="fmUnit">° (${t('leer = kein Pfeil')})</span></div>
+        <div class="dep-row"><label>Q · ${t('Richtung')}</label><input type="number" class="fm-direction" min="0" max="359" step="1" value="${cfg.direction === '' || cfg.direction == null ? '' : escapeHtml(String(cfg.direction))}" placeholder="–"><span class="fmUnit">° (${t('leer = kein Pfeil')})</span></div>
       </details>
-      <input type="hidden" class="fm-rotation" value="${cfg.rotation || 0}">
-      <input type="hidden" class="fm-scale" value="${cfg.scale || 1}">
+      <input type="hidden" class="fm-rotation" value="${safeNum(cfg.rotation, 0) || 0}">
+      <input type="hidden" class="fm-scale" value="${safeNum(cfg.scale, 1) || 1}">
     </div>
   `;
 }
@@ -32368,7 +32382,7 @@ function buildMilSymbolPopup(obj){
     <div class="dep-row"><label>Verbandsgrösse</label><select class="ms-echelon">${ECHELON_OPTIONS.map(([v,l]) => `<option value="${v}"${(obj.echelon || 'brigade') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : '';
 
   div.innerHTML = `
-    <div class="dep-row milPopupHeader">${thumb}<span>${entry.label}</span></div>
+    <div class="dep-row milPopupHeader">${thumb}<span>${escapeHtml(entry.label)}</span></div>
     ${a6Row}
     <div class="dep-row"><label>Name</label><input type="text" class="ms-name" value="${escapeHtml(obj.name)}" placeholder="Bezeichnung"></div>
     ${zuordnungRow}
@@ -32664,7 +32678,7 @@ function clearSearchMarker(){
 function flyToLocation(lat, lon, label){
   clearSearchMarker();
   searchMarker = L.marker([lat, lon], { icon: buildSimplePinIcon('#e74c3c') }).addTo(map);
-  const popupHtml = (label ? '<div style="margin-bottom:7px;font-weight:600;">' + label + '</div>' : '') +
+  const popupHtml = (label ? '<div style="margin-bottom:7px;font-weight:600;">' + escapeHtml(label) + '</div>' : '') +
     '<button onclick="clearSearchMarker()" style="background:#452323;color:#f5b7b1;border:1px solid #6b2e2e;' +
     'border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer;">🗑 Markierung entfernen</button>';
   searchMarker.bindPopup(popupHtml).openPopup();
@@ -33656,7 +33670,7 @@ function renderAttrField(field, value){
         ${field.options.map(o => `<option value="${o}" ${value === o ? 'selected' : ''}>${o}</option>`).join('')}
       </select></div>`;
     case 'number':
-      return `<div class="dep-row kocoaAttrRow"><label>${field.label}</label><input type="number" class="kocoaAttrInput" data-key="${field.key}" value="${value ?? ''}"></div>`;
+      return `<div class="dep-row kocoaAttrRow"><label>${field.label}</label><input type="number" class="kocoaAttrInput" data-key="${field.key}" value="${escapeHtml(value ?? '')}"></div>`;
     case 'text':
       return `<div class="dep-row kocoaAttrRow"><label>${field.label}</label><input type="text" class="kocoaAttrInput" data-key="${field.key}" value="${escapeHtml(value || '')}" placeholder="${field.placeholder || ''}"></div>`;
     case 'textarea':
@@ -35697,7 +35711,7 @@ function drawFrRaster(r){
   }
   for (let c = 0; c < FR_COLS; c++){
     g.addLayer(L.marker(frLatLng(E0 + (c + 0.5) * s, N0), {
-      icon: L.divIcon({ className:'', html:'<div class="frLbl">' + r.code + frColLetter(c) + '</div>', iconSize:null, iconAnchor:[16, 18] }),
+      icon: L.divIcon({ className:'', html:'<div class="frLbl">' + escapeHtml(r.code) + frColLetter(c) + '</div>', iconSize:null, iconAnchor:[16, 18] }),
       interactive:false, keyboard:false }));
   }
   for (let j = 0; j < FR_ROWS; j++){
@@ -35714,7 +35728,7 @@ function drawFrRaster(r){
     const d = frDesignation(r, lv.E, lv.N);
     if (!d) return;
     L.popup().setLatLng(ev.latlng)
-      .setContent('🗺 Planquadrat <b>' + d.sq + '</b><br>Feinbezeichnung (R–Z): <b>' + d.sq + ' ' + d.sub + '</b>')
+      .setContent('🗺 Planquadrat <b>' + escapeHtml(d.sq) + '</b><br>Feinbezeichnung (R–Z): <b>' + escapeHtml(d.sq + ' ' + d.sub) + '</b>')
       .openOn(map);
   });
   g.addLayer(hit);
@@ -35735,8 +35749,8 @@ function renderFrList(){
     card.className = 'frCard';
     card.innerHTML =
       '<div class="frName">MSN «' + escapeHtml(r.name) + '» · ' + escapeHtml(r.code) + 'A–' + escapeHtml(r.code) + 'Q</div>' +
-      '<div class="frMeta">Quadrat ' + r.sizeM + ' m · Zeilen ' + (r.mode === 'nah' ? '1–13' : '20–32') +
-      ' · ' + r.cls + ' · Referenz ' + frFmtCoord(r.originE) + ' / ' + frFmtCoord(r.originN) + '</div>';
+      '<div class="frMeta">Quadrat ' + escapeHtml(r.sizeM) + ' m · Zeilen ' + (r.mode === 'nah' ? '1–13' : '20–32') +
+      ' · ' + escapeHtml(r.cls) + ' · Referenz ' + frFmtCoord(r.originE) + ' / ' + frFmtCoord(r.originN) + '</div>';
     const btns = document.createElement('div');
     const mk = (txt, title, fn) => {
       const b = document.createElement('button');
@@ -35770,8 +35784,8 @@ function renderFrList(){
   const reg = document.createElement('div');
   reg.className = 'frRegister';
   reg.innerHTML = ((typeof kIcon === 'function') ? kIcon('book') + ' ' : '') + '<b>MSN-Register:</b> ' +
-    frRasters.map(r => 'MSN ' + r.msnNum + ' = ' + r.code + '? («' + r.name + '»)').join(' · ') +
-    (dups.length ? '<br><span class="frDupWarn">⚠ Doppelt vergebene MSN: ' + [...new Set(dups)].join(', ') + ' – innerhalb eines Einsatzes darf kein Raster doppelt vorkommen!</span>' : '');
+    frRasters.map(r => 'MSN ' + escapeHtml(r.msnNum) + ' = ' + escapeHtml(r.code) + '? («' + escapeHtml(r.name) + '»)').join(' · ') +
+    (dups.length ? '<br><span class="frDupWarn">⚠ Doppelt vergebene MSN: ' + escapeHtml([...new Set(dups)].join(', ')) + ' – innerhalb eines Einsatzes darf kein Raster doppelt vorkommen!</span>' : '');
   host.appendChild(reg);
 }
 (function(){
@@ -36018,7 +36032,9 @@ function frSerialize(){
 }
 function frRestore(arr){
   frRasters.forEach(r => { if (r._group) map.removeLayer(r._group); });
-  frRasters = Array.isArray(arr) ? arr.map(x => Object.assign({}, x)) : [];
+
+  frRasters = Array.isArray(arr) ? arr.filter(x => x && typeof x === 'object' && isFinite(Number(x.sizeM)) && Number(x.sizeM) > 0 && isFinite(Number(x.originE)) && isFinite(Number(x.originN)))
+    .map(x => Object.assign({}, x, { sizeM: Number(x.sizeM), originE: Number(x.originE), originN: Number(x.originN) })) : [];
   frRasters.forEach(drawFrRaster);
   renderFrList();
 }
@@ -36195,7 +36211,7 @@ function smElemPopup(sm, el, latlng){
   }
   const html = '<div style="font-size:12.5px;"><b>' + escapeHtml(el.name) + '</b> <span style="color:#8a9baa;">(' +
     ({strasse:'Strasse', wasser:'Gewässer', see:'See', feld:'Feld', gebaeude:'Gebäude'})[el.kind] + ')</span><br>' +
-    'Name: ' + sel + (el.kind === 'feld' ? ' <span id="smPopSwatch" title="Farbton der Fläche" style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;border:1px solid rgba(0,0,0,.5);background:' + smElemColor(el) + ';"></span>' : '') + ' <button id="smPopRen" class="projectBtn">✓</button> ' +
+    'Name: ' + sel + (el.kind === 'feld' ? ' <span id="smPopSwatch" title="Farbton der Fläche" style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;border:1px solid rgba(0,0,0,.5);background:' + safeColor(smElemColor(el), '#999999') + ';"></span>' : '') + ' <button id="smPopRen" class="projectBtn">✓</button> ' +
     '<button id="smPopDel" class="projectBtn" style="color:#ff9d9d;">🗑 Löschen</button>' +
     '<div style="margin-top:4px;">oder eigener Name: <input id="smPopFree" type="text" placeholder="frei wählbar…" ' +
     'style="width:118px;background:var(--k-input-bg);color:var(--k-input-text);border:1px solid var(--k-input-border);border-radius:4px;padding:2px 5px;font-size:12px;"></div>' +
@@ -37618,7 +37634,7 @@ function showImportModeDialog(data){
   const scopeTitle = data.exportScope && data.exportScope.categoryTitle
     ? data.exportScope.categoryTitle
     : (data.projectName || 'Unbenanntes Projekt');
-  const totalObjects = (data.layers || []).reduce((sum, l) => sum + (l.objects || []).length, 0);
+  const totalObjects = (data.layers || []).reduce((sum, l) => sum + (l && Array.isArray(l.objects) ? l.objects.length : 0), 0);
 
   const overlay = document.createElement('div');
   overlay.className = 'importModeOverlay';
@@ -37823,7 +37839,7 @@ function restoreObjectInner(objData, wl){
           normalizeLegs(created);
         }
         normalizeLegs(created);
-        if (objData.plan && typeof objData.plan === 'object') created.plan = Object.assign(routePlanDefault(), objData.plan);
+        if (objData.plan && typeof objData.plan === 'object') created.plan = routePlanSauber(Object.assign(routePlanDefault(), objData.plan));
         if (objData.verh && typeof objData.verh === 'object' && typeof routeVerhNormalize === 'function') created.verh = routeVerhNormalize(JSON.parse(JSON.stringify(objData.verh)));
         if (objData.equip && typeof objData.equip === 'object'){ created.equip = JSON.parse(JSON.stringify(objData.equip)); if (typeof routeEquip === 'function') routeEquip(created); }
         if (objData.net && typeof objData.net === 'object' && objData.net.on) created.net = { on: true, mode: objData.net.mode || null };
@@ -40621,8 +40637,8 @@ function collabSanitizeOp(op){
     if (!COLLAB_KINDS.has(d.itemKind)) return null;
     if (d.name != null) d.name = str(d.name, COLLAB_LIMITS.nameLen);
     ['color','lineColor','fillColor'].forEach(k => { if (d[k] != null) d[k] = safeColor(d[k], '#3498db'); });
-    ['rotation','scale','weight','lineWeight','fillAlpha','radius','range','minElev','maxElev','ceiling','obsHeight','targetHeight','opacity','freqMHz','txPowerW','rxSensDbm','fadeMarginDb','lineWidthM','strokeScale']
-      .forEach(k => { if (d[k] != null && !isFinite(Number(d[k]))) delete d[k]; });
+    ['rotation','scale','weight','lineWeight','fillAlpha','radius','range','minElev','maxElev','ceiling','obsHeight','targetHeight','opacity','freqMHz','txPowerW','rxSensDbm','fadeMarginDb','lineWidthM','strokeScale','fillOpacity','fontSize','stepM']
+      .forEach(k => { if (d[k] != null && (typeof d[k] === 'object' || !isFinite(Number(d[k])))) delete d[k]; });
     if (d.radius != null) d.radius = safeNum(d.radius, 100, 0.1, 300000);
     for (const k of ['points','latlngs']){
       if (d[k] == null) continue;
@@ -41225,7 +41241,7 @@ window.addEventListener('beforeunload', () => { if (collab.connected) collabSend
   try { states = await autosaveStartStates(); } catch (err){ return; }
   if (!states.length) return;
   const fmt = st => {
-    const cnt = st.data.layers.reduce((n, l) => n + ((l.objects && l.objects.length) || 0), 0);
+    const cnt = st.data.layers.reduce((n, l) => n + (l && Array.isArray(l.objects) ? l.objects.length : 0), 0);
     const when = st.savedAt ? new Date(st.savedAt).toLocaleString('de-CH') : 'unbekannt';
     return escapeHtml(st.data.projectName || 'Unbenannt') + ' (' + cnt + ' Objekte, ' + when + ')';
   };
@@ -45901,6 +45917,13 @@ function tpNormalizeTour(t){
   if (out.id != null) out.id = __kT574.id(out.id);
   out.topos = out.topos.filter(tp => tp && __kT574.bild(tp.dataUrl)); out.topos.forEach(tp => { if (tp._markedUrl && !__kT574.bild(tp._markedUrl)) delete tp._markedUrl; });
   out.links = out.links.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u));
+
+  const zf = v => (v == null || v === '' || (typeof v !== 'object' && typeof v !== 'boolean' && isFinite(Number(v)))) ? v : null;
+  ['hmAuf','hmAb','laengeKm','kletterlaengeM','zeitZustieg','zeitRoute','zeitAbstieg'].forEach(k => { out.kennzahlen[k] = zf(out.kennzahlen[k]); });
+  out.zielhoehe = zf(out.zielhoehe); out.schwierigkeit.steilheit = zf(out.schwierigkeit.steilheit);
+  out.besteZeit = out.besteZeit.filter(m => typeof m === 'string').map(m => m.slice(0, 12));
+  out.topos.forEach(tp => { tp.w = +tp.w || 0; tp.h = +tp.h || 0; });
+  out.seillaengen = out.seillaengen.filter(s => s && typeof s === 'object'); out.seillaengen.forEach(s => { if (s.laengeM != null && zf(s.laengeM) === null) s.laengeM = ''; });
   return out;
 }
 function tpTourColor(t){ return (TP_TYPES[t.typ] || TP_TYPES.msl).color; }
@@ -47520,7 +47543,7 @@ function tpTabInfo(t){
         ${tpRow('Zeiten', zeiten + (ges && zeiten.split('·').length > 1 ? ' · <b>gesamt ' + tpFmtMin(ges) + '</b>' : ''))}
         ${tpRow('Zielhöhe', t.zielhoehe ? t.zielhoehe + ' m' : '')}
         ${tpRow('Exposition', esc(t.exposition))}
-        ${tpRow('Beste Zeit', t.besteZeit.length ? t.besteZeit.join(', ') : '')}
+        ${tpRow('Beste Zeit', t.besteZeit.length ? tpEsc(t.besteZeit.join(', ')) : '')}
       </div>
       <div class="tpInfoCol">
         <h4>Ort</h4>
@@ -47608,9 +47631,9 @@ function tpTabPitches(t){
   const tot = t.seillaengen.reduce((a, s) => a + (parseFloat(s.laengeM) || 0), 0);
   let best = -1, bestG = '';
   t.seillaengen.forEach(s => { const i = tpGradeIndex(t.typ, s.grad); if (i > best){ best = i; bestG = s.grad; } });
-  el.innerHTML = `<table class="tpTbl tpTblWide"><tr><th>SL</th><th>Länge</th><th>Grad</th><th>Bemerkung</th></tr>${t.seillaengen.map((s, i) => `<tr${s.grad === bestG && bestG ? ' class="tpPitchMax"' : ''}><td>${i + 1}</td><td>${s.laengeM ? s.laengeM + ' m' : '–'}</td><td><b>${tpEsc(tpGradeLabel(t.typ, s.grad))}</b></td><td>${tpEsc(s.bemerkung || '')}</td></tr>`).join('')}
+  el.innerHTML = `<table class="tpTbl tpTblWide"><tr><th>SL</th><th>Länge</th><th>Grad</th><th>Bemerkung</th></tr>${t.seillaengen.map((s, i) => `<tr${s.grad === bestG && bestG ? ' class="tpPitchMax"' : ''}><td>${i + 1}</td><td>${s.laengeM ? tpEsc(s.laengeM) + ' m' : '–'}</td><td><b>${tpEsc(tpGradeLabel(t.typ, s.grad))}</b></td><td>${tpEsc(s.bemerkung || '')}</td></tr>`).join('')}
     <tr class="tpTblSum"><td></td><td>${tot} m</td><td>max. ${tpEsc(tpGradeLabel(t.typ, bestG))}</td><td>${t.seillaengen.length} Seillängen${t.schwierigkeit.gradObl ? ' · obligatorisch ' + tpEsc(t.schwierigkeit.gradObl) : ''}</td></tr></table>
-    <div class="tpPitchBar">${(() => { const idx = t.seillaengen.map(s => tpGradeIndex(t.typ, s.grad)).filter(i => i >= 0); const lo = idx.length ? Math.min(...idx) : 0, hi = idx.length ? Math.max(...idx) : 1; return t.seillaengen.map((s, i) => { const gi = tpGradeIndex(t.typ, s.grad); const h = gi < 0 ? 6 : 10 + Math.round((gi - lo) / ((hi - lo) || 1) * 40); return `<div class="tpPitchCol" title="SL ${i + 1}: ${tpEsc(s.grad || '–')} · ${s.laengeM || '?'} m"><div class="tpPitchColBar" style="height:${h}px;"></div><span>${tpEsc(s.grad || '·')}</span></div>`; }).join(''); })()}</div>
+    <div class="tpPitchBar">${(() => { const idx = t.seillaengen.map(s => tpGradeIndex(t.typ, s.grad)).filter(i => i >= 0); const lo = idx.length ? Math.min(...idx) : 0, hi = idx.length ? Math.max(...idx) : 1; return t.seillaengen.map((s, i) => { const gi = tpGradeIndex(t.typ, s.grad); const h = gi < 0 ? 6 : 10 + Math.round((gi - lo) / ((hi - lo) || 1) * 40); return `<div class="tpPitchCol" title="SL ${i + 1}: ${tpEsc(s.grad || '–')} · ${tpEsc(s.laengeM || '?')} m"><div class="tpPitchColBar" style="height:${h}px;"></div><span>${tpEsc(s.grad || '·')}</span></div>`; }).join(''); })()}</div>
     <div class="tpSmall">Von unten (SL 1) nach oben · Balkenhöhe ≙ Grad</div>`;
   return el;
 }
@@ -47704,10 +47727,10 @@ function tpAvalHtml(t){
   if (av.empty) return '<div class="tpSmall">Zurzeit ist kein Lawinenbulletin publiziert (Sommer) – Check ohne Ergebnis. Alternativ die eigene Lawinenbeurteilung im Reiter «Verhältnisse» ausfüllen.</div>';
   const order = { 'kritisch':3, 'Vorsicht':2, 'ok':1, 'ohne Bulletin':0 };
   const worst = av.byTrack.reduce((a, x) => (order[x.overall] > order[a.overall] ? x : a), av.byTrack[0]);
-  return `<div class="tpAvalHead" style="border-left:5px solid ${worst.color};"><b>Gesamteinstufung: <span style="color:${worst.color};">${tpEsc(worst.overall)}</span></b> · ${tpEsc(av.source)}${av.ownLevel ? ' (Stufe ' + tpEsc(av.ownLevel) + ')' : ''} · ${new Date(av.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}</div>
+  return `<div class="tpAvalHead" style="border-left:5px solid ${safeColor(worst.color, '#888888')};"><b>Gesamteinstufung: <span style="color:${safeColor(worst.color, '#888888')};">${tpEsc(worst.overall)}</span></b> · ${tpEsc(av.source)}${av.ownLevel ? ' (Stufe ' + tpEsc(av.ownLevel) + ')' : ''} · ${new Date(av.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}</div>
     <table class="tpTbl tpTblWide"><tr><th>Track</th><th>Einstufung</th><th>Stufe</th><th>Neigung max.</th><th>Abtastpunkte ok / Vorsicht / kritisch</th><th>Stellen</th></tr>
-    ${av.byTrack.map(x => `<tr><td>${tpEsc(TP_TRACK_ROLLEN[x.rolle] || x.rolle)}</td><td><b style="color:${x.color};">${tpEsc(x.overall)}</b></td><td>${x.levels.length ? x.levels.join('/') : '–'}</td><td>${x.maxSlope}°</td><td>${x.cnt.ok} / ${x.cnt.Vorsicht} / ${x.cnt.kritisch}</td><td>${x.spots.length}</td></tr>`).join('')}</table>
-    ${av.byTrack.some(x => x.spots.length) ? `<div class="tpAvalSpots">${av.byTrack.map((x, ti) => x.spots.map((sp, si) => `<div class="tpAvalSpotRow" data-tr="${ti}" data-spot="${si}" style="border-left:4px solid ${sp.color};" title="Auf der Karte zeigen"><b>S${sp.no}</b> ${tpEsc(TP_TRACK_ROLLEN[x.rolle] || '')} · <b style="color:${sp.color};">${tpEsc(sp.cls)}</b> · km ${(sp.a / 1000).toFixed(2)}–${(sp.b / 1000).toFixed(2)} · ${Math.round(sp.lengthM)} m · max. ${Math.round(sp.maxSlope)}° · ${tpEsc(sp.aspect)}${sp.inCore ? ' ⚠ Kernbereich' : ''} · ${sp.elevMin != null ? Math.round(sp.elevMin) + '–' + Math.round(sp.elevMax) + ' m' : ''}</div>`).join('')).join('')}</div>` : '<div class="tpSmall">Keine kritischen Stellen im steilen Gelände (≥ 30°, ab Stufe 4 ≥ 25°).</div>'}
+    ${av.byTrack.map(x => `<tr><td>${tpEsc(TP_TRACK_ROLLEN[x.rolle] || x.rolle)}</td><td><b style="color:${safeColor(x.color, '#888888')};">${tpEsc(x.overall)}</b></td><td>${x.levels.length ? tpEsc(x.levels.join('/')) : '–'}</td><td>${tpEsc(x.maxSlope)}°</td><td>${tpEsc(x.cnt.ok)} / ${tpEsc(x.cnt.Vorsicht)} / ${tpEsc(x.cnt.kritisch)}</td><td>${x.spots.length}</td></tr>`).join('')}</table>
+    ${av.byTrack.some(x => x.spots.length) ? `<div class="tpAvalSpots">${av.byTrack.map((x, ti) => x.spots.map((sp, si) => `<div class="tpAvalSpotRow" data-tr="${ti}" data-spot="${si}" style="border-left:4px solid ${safeColor(sp.color, '#888888')};" title="Auf der Karte zeigen"><b>S${tpEsc(sp.no)}</b> ${tpEsc(TP_TRACK_ROLLEN[x.rolle] || '')} · <b style="color:${safeColor(sp.color, '#888888')};">${tpEsc(sp.cls)}</b> · km ${(sp.a / 1000).toFixed(2)}–${(sp.b / 1000).toFixed(2)} · ${Math.round(sp.lengthM)} m · max. ${Math.round(sp.maxSlope)}° · ${tpEsc(sp.aspect)}${sp.inCore ? ' ⚠ Kernbereich' : ''} · ${sp.elevMin != null ? Math.round(sp.elevMin) + '–' + Math.round(sp.elevMax) + ' m' : ''}</div>`).join('')).join('')}</div>` : '<div class="tpSmall">Keine kritischen Stellen im steilen Gelände (≥ 30°, ab Stufe 4 ≥ 25°).</div>'}
     <div class="tpSmall">Stellen sind auf der Karte (S1, S2 …) und im Reiter «Profil & Karte» markiert · Klick auf eine Zeile zentriert die Karte.</div>`;
 }
 
@@ -50035,10 +50058,10 @@ function routeRahmenForm(obj){
   f.innerHTML = `
     <div class="dep-row"><label>Zweck</label><select class="rp-zweck">${ROUTE_ZWECKE.map(z => `<option value="${z}" ${p.zweck === z ? 'selected' : ''}>${z || '–'}</option>`).join('')}</select></div>
     <div class="dep-row rpThreatRow"><label>Bedrohung</label><select class="rp-threat">${Object.keys(ROUTE_THREAT).map(k => `<option value="${k}" ${p.threat === k ? 'selected' : ''}>${ROUTE_THREAT[k].label}${ROUTE_THREAT[k].f !== 1 ? ' ×' + ROUTE_THREAT[k].f : ''}</option>`).join('')}</select></div>
-    <div class="dep-row"><label>Datum</label><input type="date" class="rp-date" value="${p.date || ''}"></div>
+    <div class="dep-row"><label>Datum</label><input type="date" class="rp-date" value="${escapeHtml(p.date || '')}"></div>
     <div class="dep-row rpTimeRow"><label>Zeit</label>
       <span class="rpModes"><button type="button" class="legChip rp-mode${p.mode !== 'rueck' ? ' on' : ''}" data-mode="vor">Start</button><button type="button" class="legChip rp-mode${p.mode === 'rueck' ? ' on' : ''}" data-mode="rueck">Am Ziel spätestens</button></span>
-      <input type="time" class="rp-start" value="${p.mode === 'rueck' ? (p.arrive || '') : (p.start || '')}" step="300"></div>
+      <input type="time" class="rp-start" value="${escapeHtml(p.mode === 'rueck' ? (p.arrive || '') : (p.start || ''))}" step="300"></div>
     <div class="dep-row"><label>Saison</label><span class="rpModes"><button type="button" class="legChip rp-season${season === 'summer' ? ' on' : ''}" data-season="summer">☀ Sommer</button><button type="button" class="legChip rp-season${season === 'winter' ? ' on' : ''}" data-season="winter">❄ Winter</button><small class="rpAuto">${auto ? 'nach Datum' : ''}</small></span></div>`;
   f.querySelector('.rp-zweck').addEventListener('change', e => { p.zweck = e.target.value; const auto = { Infiltration: 'infil', Exfiltration: 'exfil' }[p.zweck] || null; const wasAuto = p.threat === 'infil' || p.threat === 'exfil'; if (auto && (p.threat === 'normal' || wasAuto)) p.threat = auto; else if (!auto && wasAuto) p.threat = 'normal';     routePlanChanged(obj); });
   f.querySelector('.rp-threat').addEventListener('change', e => { p.threat = e.target.value; routePlanChanged(obj); });
@@ -50053,7 +50076,7 @@ function routeRahmenForm(obj){
 function routeLoadRow(obj){
   const p = routePlan(obj); const row = document.createElement('div'); row.className = 'dep-row rpLoadRow';
   const kg = p.loadKg != null ? p.loadKg : ROUTE_LOAD_REF_KG;
-  row.innerHTML = `<label>Traggewicht</label><input type="range" class="rp-load" min="0" max="40" step="1" value="${kg}"><span class="rpVal">${kg} kg · ×${routeLoadFactor(obj).toFixed(2)}</span>`;
+  row.innerHTML = `<label>Traggewicht</label><input type="range" class="rp-load" min="0" max="40" step="1" value="${escapeHtml(kg)}"><span class="rpVal">${escapeHtml(kg)} kg · ×${routeLoadFactor(obj).toFixed(2)}</span>`;
   const load = row.querySelector('.rp-load');
   load.addEventListener('input', e => { p.loadKg = +e.target.value; row.querySelector('.rpVal').textContent = p.loadKg + ' kg · ×' + routeLoadFactor(obj).toFixed(2); });
   load.addEventListener('change', () => routePlanChanged(obj));
@@ -50107,7 +50130,7 @@ function routeZeitplanForm(obj){
     <div class="rpSum">Marschzeit ${formatMinutesAsHM(sch.marchMin)} · Halte ${sch.haltTotal} min · <b>gesamt ${formatMinutesAsHM(sch.total)}</b>${sch.ready ? ' · Start ' + routeFmtHM(sch.start) + ' · Ziel ' + routeFmtHM(sch.arrive) : ''}${sch.sun && sch.sun.rise != null ? ' · Sonne ' + routeFmtHM(sch.sun.rise) + '–' + routeFmtHM(sch.sun.set) + (sch.nightLegs ? ' · <span class="rpNight">' + sch.nightLegs + ' Wegpunkt(e) bei Nacht</span>' : '') : ''}</div>
     <div class="rpEpZeilen"></div>
     <div class="rpSec">Halte</div>
-    <div class="dep-row"><label>Regel</label><span class="rpInline">alle <input type="number" class="rp-haltEvery" min="0" max="600" step="5" value="${p.haltEvery || ''}" placeholder="0"> Marschminuten <input type="number" class="rp-haltMin" min="0" max="120" step="5" value="${p.haltMin || ''}" placeholder="0"> min Halt</span></div>
+    <div class="dep-row"><label>Regel</label><span class="rpInline">alle <input type="number" class="rp-haltEvery" min="0" max="600" step="5" value="${escapeHtml(p.haltEvery || '')}" placeholder="0"> Marschminuten <input type="number" class="rp-haltMin" min="0" max="120" step="5" value="${escapeHtml(p.haltMin || '')}" placeholder="0"> min Halt</span></div>
     <div class="rpNote">Einzelne Halte trägst du direkt in der Spalte «Halt» der Tabelle ein (Minuten am Wegpunkt); Regelhalte werden an die nächste Teilstreckengrenze gelegt.</div>
     <div class="rpFaktZeile rpFoldAus"></div>`;
 
@@ -50206,7 +50229,7 @@ function routeVerhForm(obj){
   const v = routeVerh(obj); const p = routePlan(obj); const season = routeSeason(obj);
   const f = document.createElement('div'); f.className = 'rpForm rvForm';
   const dateTxt = p.date ? new Date(p.date + 'T12:00:00').toLocaleDateString('de-CH') : 'Datum im Reiter Rahmen';
-  const startTxt = p.mode === 'rueck' ? (p.arrive ? 'Ziel ' + p.arrive : '') : (p.start ? 'Start ' + p.start : '');
+  const startTxt = p.mode === 'rueck' ? (p.arrive ? 'Ziel ' + escapeHtml(p.arrive) : '') : (p.start ? 'Start ' + escapeHtml(p.start) : '');
   const hand = !!routeAvalForCheck(obj); const kopie = routeAvalKopie(obj);
 
   f.innerHTML = `
@@ -50409,7 +50432,7 @@ const UAV_ZWECKE = ['', 'Aufklärung', 'Überwachung', 'Relais', 'Transport', '�
 function routeKind(obj){ return routeKindWord(obj); }
 function routeIsUav(obj){ return routeKind(obj) === 'drohne'; }
 function uavDefault(profile){ const pr = UAV_PROFILES[profile] || UAV_PROFILES.generic; return { profile: profile || 'generic', altRef: 'agl', alt: pr.alt, rthAlt: pr.rthAlt, minClear: pr.minClear, speed: pr.speed, climb: pr.climb, descent: pr.descent, batteryMin: pr.batteryMin, reservePct: pr.reservePct, maxDist: pr.maxDist }; }
-function routeUav(obj){ const p = routePlan(obj); if (!p.uav || typeof p.uav !== 'object') p.uav = uavDefault('generic'); else { const def = uavDefault(p.uav.profile); Object.keys(def).forEach(k => { if (p.uav[k] === undefined || p.uav[k] === null) p.uav[k] = def[k]; }); } if (!p.wp || typeof p.wp !== 'object') p.wp = {}; return p.uav; }
+function routeUav(obj){ const p = routePlan(obj); if (!p.uav || typeof p.uav !== 'object') p.uav = uavDefault('generic'); else { const def = uavDefault(p.uav.profile); Object.keys(def).forEach(k => { if (p.uav[k] === undefined || p.uav[k] === null || (typeof def[k] === 'number' && (typeof p.uav[k] === 'object' || !isFinite(Number(p.uav[k]))))) p.uav[k] = def[k]; }); } if (!p.wp || typeof p.wp !== 'object') p.wp = {}; return p.uav; }
 function uavWp(obj, i){ const p = routePlan(obj); if (!p.wp) p.wp = {}; if (!p.wp[i]) p.wp[i] = { alt: null, action: 'ueberfliegen', hover: 0, heading: null, note: '' }; return p.wp[i]; }
 function uavSetKind(obj, kind){
   const p = routePlan(obj); p.kind = kind;
@@ -50590,11 +50613,11 @@ function uavWaypointTable(obj){
   const fmt = v => v == null ? '–' : Math.round(v);
   const rows = alts.map(a => { const w = c.wps[a.i] || {}; const st = a.agl != null && a.agl < 0 ? '⛔' : (a.agl != null && a.agl < (+u.minClear || 0)) ? '⚠' : (w.rthOk === false ? '🔋' : (w.farOk === false ? '📡' : '✓'));
     return `<tr class="rpRow uavWpRow${st === '⛔' || st === '⚠' ? ' uavBad' : ''}" data-wp="${a.i}"><td>WP${a.i + 1}${a.i === 0 ? ' · Start (Home)' : (a.i === alts.length - 1 ? ' · Ziel' : '')}</td><td class="c">${formatDistanceValue(cum[a.i])}</td><td class="c">${fmt(a.terrain)}</td>
-      <td class="c"><input type="number" class="uav-wp-alt" data-i="${a.i}" value="${a.own ? (routePlan(obj).wp[a.i].alt) : ''}" placeholder="${u.alt}" min="0" max="9000" step="5" title="Höhe dieses Wegpunkts (${UAV_ALTREF[u.altRef].short}); leer = Standard"></td>
+      <td class="c"><input type="number" class="uav-wp-alt" data-i="${a.i}" value="${a.own ? escapeHtml(routePlan(obj).wp[a.i].alt) : ''}" placeholder="${u.alt}" min="0" max="9000" step="5" title="Höhe dieses Wegpunkts (${UAV_ALTREF[u.altRef].short}); leer = Standard"></td>
       <td class="c uavAlts">${fmt(a.agl)} / ${fmt(a.rel)} / ${fmt(a.msl)}</td>
       <td class="c"><select class="uav-wp-action" data-i="${a.i}">${Object.keys(UAV_ACTIONS).map(k => `<option value="${k}" ${a.action === k ? 'selected' : ''}>${UAV_ACTIONS[k]}</option>`).join('')}</select></td>
       <td class="c"><input type="number" class="uav-wp-hover" data-i="${a.i}" value="${a.hover || ''}" placeholder="0" min="0" max="120" step="1" title="Schwebe-/Beobachtungszeit in Minuten"></td>
-      <td class="c"><input type="number" class="uav-wp-head" data-i="${a.i}" value="${a.heading != null ? a.heading : ''}" placeholder="°" min="0" max="359" step="5" title="Blickrichtung in Grad (Beobachten)"></td>
+      <td class="c"><input type="number" class="uav-wp-head" data-i="${a.i}" value="${a.heading != null ? escapeHtml(a.heading) : ''}" placeholder="°" min="0" max="359" step="5" title="Blickrichtung in Grad (Beobachten)"></td>
       <td class="c uavSt" title="${st === '⛔' ? 'Geländekollision' : st === '⚠' ? 'unter Mindestabstand' : st === '🔋' ? 'RTH nicht mehr im Akku-Budget' : st === '📡' ? 'weiter als max. Distanz' : 'ok'}">${st}</td></tr>`; }).join('');
   f.innerHTML = `<div class="rpSec">Wegpunkte <small>${c.ready ? '' : '– Höhen werden geladen'}</small></div>
     <div class="rpTblWrap"><table class="rpTbl uavTbl"><thead><tr><th>Wegpunkt</th><th class="c">Distanz</th><th class="c">Gelände m</th><th class="c">Höhe ${UAV_ALTREF[u.altRef].short}</th><th class="c" title="über Grund / relativ zum Startplatz / m ü. M.">AGL / rel / MSL</th><th class="c">Aktion</th><th class="c">min</th><th class="c">Blick</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -51215,9 +51238,9 @@ kExt.wrap(window, 'uavRahmenForm', '118.h10', function(obj){
   const sec = document.createElement('div'); sec.className = 'rpForm uavLinkForm';
   sec.innerHTML = `<div class="rpSec">Funkverbindung</div>
     <div class="rpNote">${verhEsc(l.note || '')}${l.src ? ' <span class="uavSrc">Quelle: ' + verhEsc(l.src) + '</span>' : ''}</div>
-    <div class="dep-row"><label>Frequenz</label><span class="rpInline"><input type="number" class="uav-link" data-k="linkFreq" min="100" max="6000" step="1" value="${u.linkFreq}"> MHz</span></div>
-    <div class="dep-row"><label>Sendeleistung</label><span class="rpInline"><input type="number" class="uav-link" data-k="linkEirp" min="0" max="40" step="1" value="${u.linkEirp}"> dBm EIRP <small class="rpNote">(${(Math.pow(10, (u.linkEirp - 30) / 10) * 1000).toFixed(0)} mW)</small></span></div>
-    <div class="dep-row"><label>Reichweite</label><span class="rpInline"><input type="number" class="uav-link" data-k="linkRange" min="100" max="100000" step="100" value="${u.linkRange}"> m <small class="rpNote">(frei, ohne Störung – Basis der Netzabdeckung)</small></span></div>`;
+    <div class="dep-row"><label>Frequenz</label><span class="rpInline"><input type="number" class="uav-link" data-k="linkFreq" min="100" max="6000" step="1" value="${escapeHtml(u.linkFreq)}"> MHz</span></div>
+    <div class="dep-row"><label>Sendeleistung</label><span class="rpInline"><input type="number" class="uav-link" data-k="linkEirp" min="0" max="40" step="1" value="${escapeHtml(u.linkEirp)}"> dBm EIRP <small class="rpNote">(${(Math.pow(10, (u.linkEirp - 30) / 10) * 1000).toFixed(0)} mW)</small></span></div>
+    <div class="dep-row"><label>Reichweite</label><span class="rpInline"><input type="number" class="uav-link" data-k="linkRange" min="100" max="100000" step="100" value="${escapeHtml(u.linkRange)}"> m <small class="rpNote">(frei, ohne Störung – Basis der Netzabdeckung)</small></span></div>`;
   ['click', 'mousedown', 'pointerdown'].forEach(ev => sec.querySelectorAll('input').forEach(el => el.addEventListener(ev, e => e.stopPropagation())));
   sec.querySelectorAll('.uav-link').forEach(inp => inp.addEventListener('change', () => { u[inp.dataset.k] = +inp.value || 0; if (inp.dataset.k === 'linkRange' && (!u.maxDist || u.maxDist === l.rangeM)) u.maxDist = u.linkRange; obj._netTmap = obj._netTmap || null; if (obj.net && obj.net.on) routeNetRefresh(obj, true); routePlanChanged(obj); }));
   f.appendChild(sec); return f;
@@ -51681,7 +51704,7 @@ kExt.wrap(window, 'serializeObjectCore', '121.h8', function(obj){ const out = _s
 const _restoreObject_T241 = restoreObject;
 kExt.wrap(window, 'restoreObject', '121.h9', function(objData, wl){
   const r = _restoreObject_T241(objData, wl);
-  try { if (objData && objData.itemKind === 'drawing' && objData.type === 'circle' && objData.rings){ const o = kRestoredObj(objData, wl); if (o && o.type === 'circle'){ o.rings = { n: objData.rings.n || 1, bull: !!objData.rings.bull, labels: objData.rings.labels !== false }; ringsRender(o); } } } catch(e){ kCatch(e, '121.16') }
+  try { if (objData && objData.itemKind === 'drawing' && objData.type === 'circle' && objData.rings){ const o = kRestoredObj(objData, wl); if (o && o.type === 'circle'){ o.rings = { n: Math.max(1, Math.min(12, parseInt(objData.rings.n, 10) || 1)), bull: !!objData.rings.bull, labels: objData.rings.labels !== false }; ringsRender(o); } } } catch(e){ kCatch(e, '121.16') }
   return r;
 });
 
@@ -52031,7 +52054,7 @@ kExt.wrap(window, 'showMoveToLayerChooser', '122.h13', function(x, y, obj){
     if (!catalog.sides.find(s => s.side === side)) side = catalog.sides.length ? catalog.sides[0].side : side;
     const esc = s => (typeof escapeHtml === 'function') ? escapeHtml(s) : String(s);
     const tabs = KOCOA_TAB_ORDER.filter(k => kocoaLayers[k] && (kocoaLayers[k][domain] || kocoaLayers[k].boden)).map(k => `<button type="button" class="mvTab${k === cat ? ' active' : ''}" data-cat="${k}">${esc(kocoaLayers[k].title || k)}</button>`).join('');
-    const subs = catalog.sides.map(s => `<button type="button" class="mvSub${s.side === side ? ' active' : ''} side-${s.side}" data-side="${s.side}">${esc(s.label)}</button>`).join('');
+    const subs = catalog.sides.map(s => `<button type="button" class="mvSub${s.side === side ? ' active' : ''} side-${esc(s.side)}" data-side="${esc(s.side)}">${esc(s.label)}</button>`).join('');
     const sd = catalog.sides.find(s => s.side === side);
     const body = sd ? sd.groups.map(g => `<div class="mvGroup">${g.label ? `<div class="mvGroupTitle">${esc(g.label)}</div>` : ''}<div class="mvItems">${g.items.map(n => { const key = workLayerKey(domain, cat, side, n); const wl = workLayers[key]; const isCur = wl && wl.key === obj.layerKey; const cnt = wl ? wl.objects.length : 0; return `<button type="button" class="mvItem${isCur ? ' cur' : ''}${wl ? ' has' : ''}" data-name="${esc(n)}" ${isCur ? 'disabled' : ''} title="${isCur ? 'Aktueller Layer' : (wl ? cnt + ' Objekt(e) auf diesem Layer' : 'Layer wird beim Verschieben angelegt')}">${esc(n)}${wl ? `<span class="mvCnt">${cnt}</span>` : ''}${isCur ? ' <i>(aktuell)</i>' : ''}</button>`; }).join('')}</div></div>`).join('') : '<div class="tpSmall">Keine Layer in dieser Kategorie.</div>';
     box.innerHTML = `<div class="uiDlgTitle">⇄ In Layer verschieben · ${esc(objCtxDisplayName(obj))}</div><div class="tpSmall mvCur">Aktuell: ${cur ? esc((kocoaLayers[cur.category] || {}).title || cur.category) + ' › ' + esc(SIDE_LABELS_T242[cur.side] || cur.side) + ' › ' + esc(cur.alias || cur.name) : '–'} · Domäne ${domain === 'aerial' ? 'Luft/Drohnen' : 'Boden'}</div><div class="mvTabs">${tabs}</div><div class="mvSubs">${subs}</div><div class="mvBody">${body}</div><div class="uiDlgBtns"><button type="button" class="projectBtn mvCancel">Abbrechen</button></div>`;
@@ -58216,7 +58239,7 @@ function avalxRoseSvg(aspects, size){
 function avalxLevelBadge(level, sub, size){
   if (!level) return '';
   const col = AVAL_COLORS[level] || '#95a5a6'; const dark = level >= 4;
-  return `<span class="avalxBadge" style="background:${col};color:${dark ? '#fff' : '#111'};width:${size || 34}px;height:${size || 34}px;font-size:${Math.round((size || 34) * 0.55)}px;">${level}${avalxEsc(sub || '')}</span>`;
+  return `<span class="avalxBadge" style="background:${col};color:${dark ? '#fff' : '#111'};width:${size || 34}px;height:${size || 34}px;font-size:${Math.round((size || 34) * 0.55)}px;">${Number(level) || ''}${avalxEsc(sub || '')}</span>`;
 }
 function avalxProblemName(type){ const p = AVALX_PROBLEMS[type]; return p ? (p[avalxLang()] || p.de) : String(type || '').replace(/_/g, ' '); }
 function avalxPeriodName(p){ const o = AVALX_PERIOD[p]; return o ? (o[avalxLang()] || '') : (p && p !== 'all_day' ? p : ''); }
@@ -58236,7 +58259,7 @@ function avalxProblemGroups(problems){
 function avalxProblemTitle(p){ return (p.types || [p.type]).map(t => avalxProblemName(t)).join(', '); }
 function avalxBulletinHtml(nb, st){
   const ui = avalxUI(); const w = AVALX_LEVEL_WORDS[st.lang] || AVALX_LEVEL_WORDS.de;
-  const ratings = nb.ratings.map(r => `<div class="avalxRating">${avalxLevelBadge(r.level, r.sub, 40)}<div><b>${avalxEsc(ui.danger)} ${r.level}${avalxEsc(r.sub)} – ${avalxEsc(w[r.level] || '')}</b><br><span class="avalxMuted">${avalxEsc(avalxElevText(r.elevation))}${avalxPeriodName(r.period) ? ' · ' + avalxEsc(avalxPeriodName(r.period)) : ''}</span></div></div>`).join('');
+  const ratings = nb.ratings.map(r => `<div class="avalxRating">${avalxLevelBadge(r.level, r.sub, 40)}<div><b>${avalxEsc(ui.danger)} ${Number(r.level) || ''}${avalxEsc(r.sub)} – ${avalxEsc(w[r.level] || '')}</b><br><span class="avalxMuted">${avalxEsc(avalxElevText(r.elevation))}${avalxPeriodName(r.period) ? ' · ' + avalxEsc(avalxPeriodName(r.period)) : ''}</span></div></div>`).join('');
   const problems = avalxProblemGroups(nb.problems).map(p => `<div class="avalxProblem">${avalxRoseSvg(p.aspects, 48)}<div class="avalxProblemBody"><div><b>${avalxEsc(avalxProblemTitle(p))}</b>${p.level ? ' ' + avalxLevelBadge(p.level, p.sub, 20) : ''}${avalxPeriodName(p.period) ? ' <span class="avalxMuted">· ' + avalxEsc(avalxPeriodName(p.period)) + '</span>' : ''}</div><div class="avalxMuted">${avalxEsc(avalxElevText(p.elevation))}${(p.aspects || []).length ? ' · ' + avalxEsc(p.aspects.join(' ')) : ''}</div>${p.coreZoneText ? `<div class="avalxCore">${avalxEsc(p.coreZoneText)}</div>` : ''}${p.comment ? `<div class="avalxText">${avalxCleanHtml(p.comment)}</div>` : ''}</div></div>`).join('');
   const order = ['highlights', 'activity', 'snowpack', 'wxReview', 'wxForecast', 'tendency', 'travel'];
   const texts = order.filter(k => nb.texts[k]).map((k, i) => `<details class="avalxDetails" ${i === 0 || k === 'snowpack' ? 'open' : ''}><summary>${avalxEsc(ui.texts[k])}</summary><div class="avalxText">${avalxCleanHtml(nb.texts[k])}</div></details>`).join('');
@@ -58768,12 +58791,12 @@ function wxFcHtml(points){
     html += '<table class="wxFcTab"><tr><th>Tag</th><th></th><th title="Temperatur min/max °C">°C</th><th title="Niederschlag mm">NS</th><th title="Neuschnee cm">Schnee</th><th title="Böen km/h">Böen</th><th title="Niederschlagswahrscheinlichkeit %">%</th></tr>';
     (D.time || []).forEach((t, i) => {
       const dt = new Date(t + 'T12:00:00'); const wd = dt.toLocaleDateString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(/\.?,\s*/, ' ');
-      html += `<tr class="${i === di ? 'on' : ''}"><td>${esc(wd)}</td><td>${esc(wxFcCode(D.weather_code[i]))}</td><td>${Math.round(D.temperature_2m_min[i])}/${Math.round(D.temperature_2m_max[i])}</td><td>${(D.precipitation_sum[i] || 0).toFixed(0)}</td><td>${(D.snowfall_sum[i] || 0).toFixed(0)}</td><td>${Math.round(D.wind_gusts_10m_max[i] || 0)}</td><td>${D.precipitation_probability_max ? (D.precipitation_probability_max[i] == null ? '–' : D.precipitation_probability_max[i]) : '–'}</td></tr>`;
+      html += `<tr class="${i === di ? 'on' : ''}"><td>${esc(wd)}</td><td>${esc(wxFcCode(D.weather_code[i]))}</td><td>${Math.round(D.temperature_2m_min[i])}/${Math.round(D.temperature_2m_max[i])}</td><td>${(D.precipitation_sum[i] || 0).toFixed(0)}</td><td>${(D.snowfall_sum[i] || 0).toFixed(0)}</td><td>${Math.round(D.wind_gusts_10m_max[i] || 0)}</td><td>${D.precipitation_probability_max ? (D.precipitation_probability_max[i] == null ? '–' : Math.round(D.precipitation_probability_max[i])) : '–'}</td></tr>`;
     });
     html += '</table>';
 
     const idx = H.time.map((t, i) => i).filter(i => Math.floor(i / 24) === di && (i % 3 === 0));
-    html += '<table class="wxFcTab wxFcHours"><tr><th>Std</th><th>°C</th><th title="Wind km/h und Richtung">Wind</th><th title="Böen km/h">Böen</th><th title="Niederschlag mm">NS</th><th title="Nullgradgrenze m">0°</th><th title="Bewölkung">Wolk.</th></tr>' + idx.map(i => `<tr><td>${H.time[i].slice(11, 16)}</td><td>${Math.round(H.temperature_2m[i])}</td><td>${Math.round(H.wind_speed_10m[i])} ${wxFcDir(H.wind_direction_10m[i])}</td><td>${Math.round(H.wind_gusts_10m[i])}</td><td>${(H.precipitation[i] || 0).toFixed(1)}</td><td>${H.freezing_level_height[i] != null ? Math.round(H.freezing_level_height[i] / 100) * 100 : '–'}</td><td>${H.cloud_cover[i] != null ? H.cloud_cover[i] + '%' : '–'}</td></tr>`).join('') + '</table></div>';
+    html += '<table class="wxFcTab wxFcHours"><tr><th>Std</th><th>°C</th><th title="Wind km/h und Richtung">Wind</th><th title="Böen km/h">Böen</th><th title="Niederschlag mm">NS</th><th title="Nullgradgrenze m">0°</th><th title="Bewölkung">Wolk.</th></tr>' + idx.map(i => `<tr><td>${esc(String(H.time[i]).slice(11, 16))}</td><td>${Math.round(H.temperature_2m[i])}</td><td>${Math.round(H.wind_speed_10m[i])} ${wxFcDir(H.wind_direction_10m[i])}</td><td>${Math.round(H.wind_gusts_10m[i])}</td><td>${(H.precipitation[i] || 0).toFixed(1)}</td><td>${H.freezing_level_height[i] != null ? Math.round(H.freezing_level_height[i] / 100) * 100 : '–'}</td><td>${H.cloud_cover[i] != null ? Math.round(H.cloud_cover[i]) + '%' : '–'}</td></tr>`).join('') + '</table></div>';
   });
   html += `<div style="font-size:10px;color:#8a9baa;margin-top:4px;">NS = Niederschlag mm · Schnee = Neuschnee cm · Böen km/h · % = Niederschlagswahrscheinlichkeit · 0° = Nullgradgrenze m<br>ICON-CH (MeteoSchweiz) über Open-Meteo · Abruf ${new Date().toLocaleString('de-CH')} · Hinweise sind Schwellenwerte für die Bewegung im Gebirge, keine amtlichen Warnungen.</div>`;
   return html;
@@ -59234,7 +59257,7 @@ function avxBulletinBlockHtml(rb, opts){
   rb.entries.forEach(e => {
     const nb = e.nb; const lvl = nb.maxLevel; const sub = (nb.ratings.find(r => r.level === lvl) || {}).sub || '';
     const probs = nb.problems.map(p => avalxProblemName(p.type) + ((p.aspects || []).length ? ' ' + p.aspects.join('/') : '') + (p.elevation && (p.elevation.lowerBound || p.elevation.upperBound) ? ' ' + avalxElevText(p.elevation) : '')).join(' · ');
-    h += `<div class="avxRb"><span class="avxRbLvl" style="background:${AVAL_COLORS[lvl] || '#bbb'};color:${lvl >= 4 ? '#fff' : '#111'};">${lvl || '–'}${avalxEsc(sub)}</span><div><b>${avalxEsc(nb.regions.map(r => r.name).filter(Boolean).slice(0, 3).join(', '))}${nb.regions.length > 3 ? ' …' : ''}</b> · ${avalxEsc(lvl ? words[lvl] : '–')}<div style="color:#bbb;">${avalxEsc(probs || 'keine Lawinenprobleme angegeben')}</div>${nb.texts.highlights ? `<div class="avxRbTxt">${avalxEsc(avalxPlain(nb.texts.highlights).slice(0, 320))}${avalxPlain(nb.texts.highlights).length > 320 ? ' …' : ''}</div>` : ''}</div></div>`;
+    h += `<div class="avxRb"><span class="avxRbLvl" style="background:${AVAL_COLORS[lvl] || '#bbb'};color:${lvl >= 4 ? '#fff' : '#111'};">${Number(lvl) || '–'}${avalxEsc(sub)}</span><div><b>${avalxEsc(nb.regions.map(r => r.name).filter(Boolean).slice(0, 3).join(', '))}${nb.regions.length > 3 ? ' …' : ''}</b> · ${avalxEsc(lvl ? words[lvl] : '–')}<div style="color:#bbb;">${avalxEsc(probs || 'keine Lawinenprobleme angegeben')}</div>${nb.texts.highlights ? `<div class="avxRbTxt">${avalxEsc(avalxPlain(nb.texts.highlights).slice(0, 320))}${avalxPlain(nb.texts.highlights).length > 320 ? ' …' : ''}</div>` : ''}</div></div>`;
   });
   return h;
 }
@@ -59987,7 +60010,7 @@ function avalRunoutPopupHTML(obj, r){
   return `<div class="avalSpotPop"><div class="avalSpotHead" style="border-left:4px solid ${r.color};"><b>⤓ Im Auslauf eines Steilhangs A${r.no}</b> – <b style="color:${r.color};">${esc(r.cls)}</b></div>
     <div class="measureStatRow"><span>Steilhang</span><span>${Math.round(r.slope)}° ${esc(r.aspect)}, ≈ ${Math.round(r.dist)} m bergwärts, ${Math.round(r.rise)} m höher</span></div>
     <div class="measureStatRow"><span>Abschnitt</span><span>km ${(r.a / 1000).toFixed(2)}–${(r.b / 1000).toFixed(2)} · ${Math.round(r.lengthM)} m</span></div>
-    <div class="measureStatRow"><span>Gefahrenstufe</span><span>${r.level ? 'Stufe ' + r.level : '–'}</span></div>
+    <div class="measureStatRow"><span>Gefahrenstufe</span><span>${r.level ? 'Stufe ' + escapeHtml(r.level) : '–'}</span></div>
     <div style="font-size:11px;color:#b9c9a3;margin-top:4px;">Pauschalgefälle der Skifahrerlawine ≈ 50 %: Der Auslauf dieses Hangs erreicht die Spur. Hier keinen Sammelpunkt legen, zügig queren, Abstände.${alt ? ' <b>Altschneeproblem: Fernauslösung von der Spur aus möglich.</b>' : ''}</div>
     <div style="font-size:10px;color:#8a9baa;margin-top:3px;">Darstellung: dick gestrichelt = betroffener Abschnitt der Spur · dünne punktierte Linie mit ▲ = Richtung und Lage des Steilhangs oberhalb (Anrissbereich) · blau = Auslauf ohne Altschnee, orange/rot = mit Altschneeproblem.</div>
     <div style="font-size:10px;color:#8a9baa;margin-top:3px;">G K M R (Reuter/Semmel) · Planungshinweis, keine Freigabe.</div></div>`;
@@ -60187,7 +60210,7 @@ function ehOpen(obj, sp){
     const yn = (k, lbl) => `<div class="ehQ"><span>${lbl}</span><span><button type="button" class="legChip eh-yn${f[k] === true ? ' on' : ''}" data-k="${k}" data-v="1">Ja</button><button type="button" class="legChip eh-yn${f[k] === false ? ' on' : ''}" data-k="${k}" data-v="0">Nein</button></span></div>`;
     let info = null; try { info = kAvalCtx.info || (avalState && !avalState.empty ? avalRegionInfoAt(sp.mid.lat, sp.mid.lng) : null); } catch(e){ kCatch(e, '161.6') }
     const sugTxt = sug ? `<div class="rpNote ehSug"><span>Vorschlag aus Bulletin und Neigung: </span><b>${RC_STUFEN.find(x => x[0] === sug.G)[1]}</b>${sug.core ? '<span> · ausserhalb der Kernzone</span>' : ''}${sug.alt ? '<span> · Altschnee: eine Stufe ungünstiger</span>' : ''}</div>` : '<div class="rpNote ehSug">Ohne Bulletin oder Neigung kein Vorschlag – selbst einschätzen.</div>';
-    const kn = sp.kons; const konsTxt = kn ? `<div class="rpNote ehSug ehKons"><span>Vorschlag aus dem Höhenmodell: </span><span>steiler Hang oberhalb rund </span><b>${kn.hm}</b><span> Hm</span>${kn.grund ? '<span> · unterhalb: </span><b>' + kn.grund + '</b>' : ''}${(f.k0 == null || (kn.falle && f.falle == null)) ? ' <button type="button" class="eh-vor">Vorschlag übernehmen</button>' : ''}</div>` : `<div class="ehVorRow"><button type="button" class="eh-vor">Vorschlag rechnen</button>${hv === false ? '<span class="ehVorTxt">Kein Höhenmodell erreichbar.</span>' : ''}</div>`;
+    const kn = sp.kons; const konsTxt = kn ? `<div class="rpNote ehSug ehKons"><span>Vorschlag aus dem Höhenmodell: </span><span>steiler Hang oberhalb rund </span><b>${escapeHtml(kn.hm)}</b><span> Hm</span>${kn.grund ? '<span> · unterhalb: </span><b>' + escapeHtml(kn.grund) + '</b>' : ''}${(f.k0 == null || (kn.falle && f.falle == null)) ? ' <button type="button" class="eh-vor">Vorschlag übernehmen</button>' : ''}</div>` : `<div class="ehVorRow"><button type="button" class="eh-vor">Vorschlag rechnen</button>${hv === false ? '<span class="ehVorTxt">Kein Höhenmodell erreichbar.</span>' : ''}</div>`;
     const meld = ort && f.gang && ehMeldWeg();
     const hd = window.__kT487 ? __kT487.hat() : null; const heuteTxt = hd && __kT487.kurz(hd) ? '<div class="rpNote ehSug ehHeute"><span>Heute notiert: </span><b>' + esc(__kT487.kurz(hd)) + '</b>' + (f.ausHeute ? '<span> · Alarmzeichen übernommen</span>' : '') + '</div>' : '';
     const div = document.createElement('div'); div.className = 'ehForm';
@@ -60224,7 +60247,7 @@ function ehOpen(obj, sp){
           <div class="ehVerdict" style="background:${ehVerdictColor(ev.verdict)};">${ev.offen ? 'offen' : RC_RISIKO[ev.risk][0]}</div>
           ${ev.offen ? '<div class="ehSmall">Gefahr und Hang über der Route wählen.</div>' : ''}
           ${!ev.offen && ev.verdict !== ev.verdictRaw ? `<div class="ehSmall"><span>ohne Massnahmen: </span><b>${ev.verdictRaw}</b></div>` : ''}
-          ${ort && f.plan ? `<div class="ehSmall ehPlan"><span>Planung: </span><b>${f.plan.r || 'offen'}</b></div>` : ''}
+          ${ort && f.plan ? `<div class="ehSmall ehPlan"><span>Planung: </span><b>${escapeHtml(f.plan.r || 'offen')}</b></div>` : ''}
           ${ev.risk === 'hoch' ? '<div class="ehSmall ehWarn">Verzicht empfohlen – Alternative wählen.</div>' : ev.risk === 'erhoeht' ? '<div class="ehSmall">Nur mit wirksamen Massnahmen; Erfahrung nötig. Bei Unsicherheit die ungünstigere Annahme wählen.</div>' : ev.risk === 'tief' ? '<div class="ehSmall">Mit den Massnahmen begehbar – wachsam bleiben.</div>' : ''}
         </div>
       </div>
@@ -60314,7 +60337,7 @@ function ehButtonHtml(obj, sp){ const f = ehStore(obj)[ehKey(sp)]; const v = f &
       let info = null; try { info = avalAssessmentAsInfo((typeof routeAvalForCheck === 'function') ? routeAvalForCheck(obj) : null) || kAvalCtx.info; } catch(e){ kCatch(e, '161.13') }
       const probLine = info ? avalProblemLine(info, false) : '';
       box.innerHTML = (probLine ? `<div class="ehProbLine">Lawinenprobleme: <b>${probLine}</b>${avalHasAltschnee(info) ? ' <span class="ehWarn">– Altschnee: Check verschärft</span>' : ''}</div>` : '') +
-        (sps.length ? sps.map(sp => { const st = ehStore(obj)[ehKey(sp)]; const v = st && st.at ? ehEval(sp, st).verdict : null; return `<div class="ehRow"><span>${sp.kind === 'runout' ? '⤓' : '🗝'} ${ehSpotLabel(sp)}${sp.maxSlope != null ? ' · ' + Math.round(sp.maxSlope) + '°' : ''}${sp.cls ? ' · ' + sp.cls : ''}${sp.note ? ' · ' + sp.note : ''}</span><span>${v ? `<b style="color:${ehVerdictColor(v)};">${v}</b> ` : ''}<button type="button" class="eh-open" data-route="${obj.id}" data-key="${ehKey(sp)}">⚖</button></span></div>`; }).join('')
+        (sps.length ? sps.map(sp => { const st = ehStore(obj)[ehKey(sp)]; const v = st && st.at ? ehEval(sp, st).verdict : null; return `<div class="ehRow"><span>${sp.kind === 'runout' ? '⤓' : '🗝'} ${ehSpotLabel(sp)}${sp.maxSlope != null ? ' · ' + Math.round(sp.maxSlope) + '°' : ''}${sp.cls ? ' · ' + escapeHtml(sp.cls) : ''}${sp.note ? ' · ' + escapeHtml(sp.note) : ''}</span><span>${v ? `<b style="color:${ehVerdictColor(v)};">${v}</b> ` : ''}<button type="button" class="eh-open" data-route="${obj.id}" data-key="${ehKey(sp)}">⚖</button></span></div>`; }).join('')
                     : '<div class="rpNote">Noch keine Stellen: Lawinen-Check rechnen oder Schlüsselstelle setzen – dann hier den RiskCheck ausfüllen.</div>');
       if (sps.some(sp => sp.kind === 'runout')) box.insertAdjacentHTML('beforeend', '<div class="rpNote">⤓ A-Stellen: Die Spur liegt im Auslauf eines Steilhangs oberhalb (dick gestrichelt = Abschnitt, ▲ = Anrissbereich). Dort keinen Sammelpunkt legen, zügig und mit Abständen queren.</div>');
       slot.after(sec); sec.after(box);
@@ -60353,7 +60376,7 @@ function ehDecisionsForm(obj){
   const depAt = wp => { if (!sch || !sch.rows) return ''; const r = sch.rows.find(x => x.wp === wp); const m = r ? (r.dep != null ? r.dep : r.arr) : null; return m != null && typeof routeFmtHM === 'function' ? routeFmtHM(m) : ''; };
   f.innerHTML = `<div class="rpSec">Entscheidungspunkte <small>(spätester Entscheid · Killerkriterien · Alternative)</small></div>
     ${dec.map((d, i) => `<div class="ehDec" data-i="${i}">
-      <div class="ehDecHead"><b>⚑ WP${d.wp + 1}</b> <span>spätester Entscheid</span> <input type="time" class="ehd-time" value="${esc(d.latest || '')}" step="300" placeholder="${depAt(d.wp)}"> <small class="rpNote">${depAt(d.wp) ? 'Plan: ' + depAt(d.wp) : ''}</small><button type="button" class="ehd-del btnDanger" title="entfernen">✕</button></div>
+      <div class="ehDecHead"><b>⚑ WP${(parseInt(d.wp, 10) || 0) + 1}</b> <span>spätester Entscheid</span> <input type="time" class="ehd-time" value="${esc(d.latest || '')}" step="300" placeholder="${depAt(d.wp)}"> <small class="rpNote">${depAt(d.wp) ? 'Plan: ' + depAt(d.wp) : ''}</small><button type="button" class="ehd-del btnDanger" title="entfernen">✕</button></div>
       <div class="ehDecKill">${EH_KILLER.map(k => `<label><input type="checkbox" class="ehd-k" data-k="${esc(k)}"${(d.criteria || []).includes(k) ? ' checked' : ''}> ${esc(k)}</label>`).join('')}</div>
       <input type="text" class="ehd-free avInput" placeholder="weitere Killerkriterien …" value="${esc(d.free || '')}">
       <input type="text" class="ehd-alt avInput" placeholder="Alternative (Rückweg gleiche Route, Variante, Umkehr) …" value="${esc(d.alt || '')}">
@@ -60694,7 +60717,7 @@ window.__kT275 = { EH_FAKT_GRUPPEN, ehFaktHtml, EH_MASSNAHMEN, ehMassHtml, kAval
           const d = dec[+el.dataset.i]; if (!d) return;
           const x = document.createElement('div'); x.className = 'ehDecX';
           x.innerHTML = `<input type="text" class="ehd-expect avInput" placeholder="Erwartung: Was erwarte ich dort zu sehen (Schnee, Spuren, Sicht, Gruppe)?" value="${esc(d.expect || '')}">
-            <details class="ehdMental"${d.fit || (d.fallen || []).length || d.result ? ' open' : ''}><summary>Zustands- und Mentalcheck vor Ort${d.result ? ' · ' + (EH_ERGEBNIS.find(e => e[0] === d.result) || ['', d.result])[1] + (d.resultAt ? ' ' + d.resultAt : '') : ''}</summary>
+            <details class="ehdMental"${d.fit || (d.fallen || []).length || d.result ? ' open' : ''}><summary>Zustands- und Mentalcheck vor Ort${d.result ? ' · ' + escapeHtml((EH_ERGEBNIS.find(e => e[0] === d.result) || ['', d.result])[1] + (d.resultAt ? ' ' + d.resultAt : '')) : ''}</summary>
               <div class="ehdQ">${EH_ZUSTAND.map(q => `<div>· ${esc(q)}</div>`).join('')}</div>
               <div class="dep-row"><label>Entscheidungsfähig</label><span class="rpModes">${[['ja', 'ja'], ['eingeschraenkt', 'eingeschränkt'], ['nein', 'nein']].map(o => `<button type="button" class="legChip ehd-fit${d.fit === o[0] ? ' on' : ''}" data-v="${o[0]}">${o[1]}</button>`).join('')}</span></div>
               <div class="ehdFallen">${EH_FALLEN.map(o => `<label><input type="checkbox" class="ehd-falle" data-k="${o[0]}"${(d.fallen || []).includes(o[0]) ? ' checked' : ''}> ${o[1]}</label>`).join('')}</div>
@@ -62737,7 +62760,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     box.innerHTML = `<div class="cwxHead">🌦 Prognose abrufen <small>(ICON-CH über Open-Meteo · MeteoSchweiz-Lokalprognose bis ${MAX_DAYS} Tage)</small></div>
       <div class="cwxRow"><label>Standort</label><span class="cwxBtns"><button type="button" class="cwx-center">Kartenmitte</button><button type="button" class="cwx-route">Start der Route</button><button type="button" class="cwx-pick${st.picking ? ' active' : ''}">Auf Karte wählen</button></span></div>
       <div class="cwxLoc">${L0 ? `📍 ${esc(L0.near ? L0.near.name + ' · ' + L0.near.elev + ' m' + (L0.near.distM > 300 ? ' (' + (L0.near.distM / 1000).toFixed(1) + ' km vom Punkt)' : '') : L0.lat + ', ' + L0.lng)}${L0.label ? ' <small>(' + esc(L0.label) + ')</small>' : ''}` : '<span class="cwxMuted">noch kein Standort gewählt</span>'}</div>
-      <div class="cwxRow"><label>Datum Tag 1</label><input type="date" class="cwx-date" value="${date}"><label>Tage</label><select class="cwx-days">${Array.from({ length: MAX_DAYS }, (_, i) => `<option value="${i + 1}"${days === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>
+      <div class="cwxRow"><label>Datum Tag 1</label><input type="date" class="cwx-date" value="${esc(date)}"><label>Tage</label><select class="cwx-days">${Array.from({ length: MAX_DAYS }, (_, i) => `<option value="${i + 1}"${days === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>
         <button type="button" class="cwx-run" ${L0 && !st.busy ? '' : 'disabled'}>${st.busy ? '⏳ wird geladen …' : '🌦 Prognose übernehmen'}</button></div>
       ${conopsData.wx_meta ? `<div class="cwxMeta">${esc(conopsData.wx_meta)}</div>` : ''}
       ${conopsData.wx_more ? `<div class="cwxMore"><b>Freie Zeile der Meteo-Tabelle:</b> ${esc(conopsData.wx_more)}</div>` : ''}
@@ -63881,7 +63904,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
       try {
         if (!obj || obj.type !== 'label' || !div || div.querySelector('.dep-fontsize')) return div;
         const colorRow = div.querySelector('.dep-color') ? div.querySelector('.dep-color').closest('.dep-row') : null;
-        const row = document.createElement('div'); row.className = 'dep-row'; row.innerHTML = '<label>Schrift</label><input type="range" class="dep-fontsize" min="' + FS_MIN + '" max="' + FS_MAX + '" value="' + (obj.fontSize || 11) + '" title="Schriftgrösse"><span class="dep-fsval">' + (obj.fontSize || 11) + ' px</span>';
+        const row = document.createElement('div'); row.className = 'dep-row'; row.innerHTML = '<label>Schrift</label><input type="range" class="dep-fontsize" min="' + FS_MIN + '" max="' + FS_MAX + '" value="' + (Number(obj.fontSize) || 11) + '" title="Schriftgrösse"><span class="dep-fsval">' + (Number(obj.fontSize) || 11) + ' px</span>';
         const row2 = document.createElement('div'); row2.className = 'dep-row'; row2.innerHTML = '<label>Breite</label><select class="dep-boxw"><option value="">automatisch (eine Zeile je Absatz)</option>' + [120, 160, 200, 240, 300, 400].map(w => '<option value="' + w + '"' + (obj.boxW == w ? ' selected' : '') + '>' + w + ' px (Umbruch)</option>').join('') + '</select>';
         if (colorRow){ colorRow.after(row2); colorRow.after(row); } else { div.prepend(row2); div.prepend(row); }
         const rng = row.querySelector('.dep-fontsize'), val = row.querySelector('.dep-fsval');
@@ -68516,7 +68539,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
       catch(e){ return { s: 'na', d: T('Wegnetz (swissTLM3D) nicht verfügbar – offline ohne Vektordaten?') }; }
       const part = r.partial ? ' ' + T('(Wegnetz unvollständig)') : '';
       if (!isFinite(r.d)) return { s: 'ok', d: T('Kein Weg und keine Strasse im Umkreis von') + ' ' + Math.max(thr * 3, 250) + ' m.' + part };
-      let art = ''; try { const a = r.f && (r.f.attributes || r.f.properties || {}); if (a && a.objektart != null && typeof decodeTlmValue === 'function') art = String(decodeTlmValue(a.objektart, TLM_OBJEKTART_LABELS) || ''); } catch(e){ kCatch(e, '214.5') }
+      let art = ''; try { const a = r.f && (r.f.attributes || r.f.properties || {}); if (a && a.objektart != null && typeof decodeTlmValue === 'function') art = esc(String(decodeTlmValue(a.objektart, TLM_OBJEKTART_LABELS) || '')); } catch(e){ kCatch(e, '214.5') }
       const txt = (art ? art : T('Weg/Strasse')) + ': ' + fmtM(r.d) + '.' + part;
       return r.d < thr ? { s: 'warn', d: txt + ' ' + T('Natürliche Bewegungslinie – Begegnungen wahrscheinlicher.') } : { s: 'ok', d: txt };
     } }),
@@ -70866,7 +70889,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
         '<div class="wrSecHead">' + esc(T('Einheiten')) + ' (' + U.list.length + ')</div>' +
         (U.list.length ? U.list.map(o => { const s = o.sim || {}; const mode = s.rid ? 'route' : ((s.keys || []).length ? 'keys' : 'fix');
           return '<div class="k341Unit" data-id="' + esc(o.id) + '"><div class="k341URow"><span class="k341Sw" style="background:' + U.SIDE[o.side].col + '"></span><b>' + esc((o.name || '').trim() || T(U.TYPES[o.type].label)) + '</b><span class="k341St" data-id="' + esc(o.id) + '"></span></div>' +
-            '<div class="k341URow"><select class="k341-mode"><option value="fix"' + (mode === 'fix' ? ' selected' : '') + '>' + esc(T('fest')) + '</option><option value="keys"' + (mode === 'keys' ? ' selected' : '') + '>' + esc(T('Stände')) + ' (' + (s.keys || []).length + ')</option>' +
+            '<div class="k341URow"><select class="k341-mode"><option value="fix"' + (mode === 'fix' ? ' selected' : '') + '>' + esc(T('fest')) + '</option><option value="keys"' + (mode === 'keys' ? ' selected' : '') + '>' + esc(T('Stände')) + ' (' + (Array.isArray(s.keys) ? s.keys.length : 0) + ')</option>' +
             rlist.map(r => '<option value="r:' + esc(ridOf(r)) + '"' + (s.rid === ridOf(r) ? ' selected' : '') + '>' + esc(T('Route')) + ': ' + esc(r.name || T('ohne Namen')) + '</option>').join('') + '</select>' +
             (mode === 'route' ? '<label class="k341Delay">' + esc(T('Verzögerung')) + ' <input type="number" class="k341-delay" value="' + (+s.delay || 0) + '" step="5"> min</label>' : '<button type="button" class="k341-key" title="' + esc(T('Ort, Richtung und Formation zur aktuellen Zeit festhalten')) + '">📌 ' + esc(T('Stand')) + '</button>' + ((s.keys || []).length ? '<button type="button" class="k341-unkey" title="' + esc(T('Alle Stände dieser Einheit löschen')) + '">✕</button>' : '')) +
             '</div></div>'; }).join('') : '<div class="wrHint">' + esc(T('Zuerst Einheiten mit dem Werkzeug «Einheit 3D (Formation)» setzen.')) + '</div>') +
@@ -73814,11 +73837,11 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
         html += `<div class="kLibEl"><div class="kLibElHead">${el ? esc(el) : '<i>' + tt('ohne Element') + '</i>'}${list[0].meta.stufe ? ' <span class="kLibStufe">' + esc(tt(list[0].meta.stufe)) + '</span>' : ''}</div>`;
         list.forEach(e => {
           const isCur = window.projectMeta.libId === e.id;
-          html += `<div class="kLibRow${isCur ? ' cur' : ''}" data-id="${e.id}">
-            <div class="kLibThumb">${e.thumb ? `<img src="${e.thumb}" alt="">` : ''}</div>
+          html += `<div class="kLibRow${isCur ? ' cur' : ''}" data-id="${esc(e.id)}">
+            <div class="kLibThumb">${__kT574.bild(e.thumb) ? `<img src="${esc(__kT574.bild(e.thumb))}" alt="">` : ''}</div>
             <div class="kLibInfo">
               <div class="kLibName">${esc(e.name)}${e.meta.variante ? ` <span class="kLibVar">${tt('Variante')} ${esc(e.meta.variante)}</span>` : ''}${isCur ? ` <span class="kLibCurTag">${tt('geöffnet')}</span>` : ''}</div>
-              <div class="kLibSub">${tt('Stand')} ${fmtDT(e.savedAt)}${e.by ? ' · ' + esc(e.by) : ''}${e.hhour ? ' · H ' + fmtDT(e.hhour) : ''} · ${e.counts.layers} ${tt('Layer')} · ${e.counts.objects} ${tt('Objekte')}${e.counts.routes ? ' · ' + e.counts.routes + ' ' + tt('Routen') : ''}${e.fileName ? ' · <span class="kLibFile" title="' + esc(e.fileName) + '">' + (e.handle ? '📄 ' : '') + esc(e.fileName) + '</span>' : ''}</div>
+              <div class="kLibSub">${tt('Stand')} ${fmtDT(e.savedAt)}${e.by ? ' · ' + esc(e.by) : ''}${e.hhour ? ' · H ' + fmtDT(e.hhour) : ''} · ${esc(e.counts.layers)} ${tt('Layer')} · ${esc(e.counts.objects)} ${tt('Objekte')}${e.counts.routes ? ' · ' + esc(e.counts.routes) + ' ' + tt('Routen') : ''}${e.fileName ? ' · <span class="kLibFile" title="' + esc(e.fileName) + '">' + (e.handle ? '📄 ' : '') + esc(e.fileName) + '</span>' : ''}</div>
             </div>
             <div class="kLibActs">
               <button type="button" class="kLibBtn" data-act="open">${tt('Öffnen')}</button>
@@ -74120,7 +74143,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
         return `<div class="kVbRow${newer ? ' newer' : ''}${e ? '' : ' missing'}" data-i="${i}">
           <button type="button" class="kVbEye${vis ? ' on' : ''}" data-act="eye" title="${tt('Element ein-/ausblenden')}">👁</button>
           <div class="kVbInfo"><div class="kVbName">${esc(tl.element)}${tl.stufe ? ' <span class="kVbStufe">' + esc(tt(tl.stufe)) + '</span>' : ''} <span class="kVbProj">${esc(tl.name)}</span></div>
-            <div class="kVbSub">${tt('Stand')} ${fmtDT(tl.savedAt)}${tl.hhour ? ' · H ' + fmtDT(tl.hhour) : ''} · ${tl.layers.length} ${tt('Layer')}${newer ? ' · <b class="kVbNew">' + tt('neuer Stand in der Bibliothek') + ' (' + fmtDT(e.savedAt) + ')</b>' : ''}${!e ? ' · <b class="kVbMiss">' + tt('nicht in der Bibliothek') + '</b>' : ''}</div></div>
+            <div class="kVbSub">${tt('Stand')} ${fmtDT(tl.savedAt)}${tl.hhour ? ' · H ' + fmtDT(tl.hhour) : ''} · ${Array.isArray(tl.layers) ? tl.layers.length : 0} ${tt('Layer')}${newer ? ' · <b class="kVbNew">' + tt('neuer Stand in der Bibliothek') + ' (' + fmtDT(e.savedAt) + ')</b>' : ''}${!e ? ' · <b class="kVbMiss">' + tt('nicht in der Bibliothek') + '</b>' : ''}</div></div>
           <button type="button" class="kLibBtn" data-act="upd" ${e ? '' : 'disabled'}>${tt('Aktualisieren')}</button>
         </div>`; }).join('')}</div>
       <div class="kVbBar"><button type="button" class="kLibBtn kVbAll">${tt('Alle aktualisieren')}</button><span class="kVbNote">${tt('Det-eigene Ebenen (ohne Herkunft) und die Det-CONOPS bleiben beim Aktualisieren erhalten.')}</span></div>
@@ -74426,7 +74449,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     const from = times.length ? new Date(Math.min(...times.map(d => d.getTime()))) : null, to = times.length ? new Date(Math.max(...times.map(d => d.getTime()))) : null;
     return { h, starts, rows, kinds, from, to };
   };
-  const kindCol = (kinds, k) => { const x = (kinds || []).find(q => q.k === k); return x && x.c ? '#' + String(x.c).replace('#', '') : '#9fb6c9'; };
+  const kindCol = (kinds, k) => { const x = (kinds || []).find(q => q.k === k); return safeColor(x && x.c ? '#' + String(x.c).replace('#', '') : '', '#9fb6c9'); };
   K.missing = e => { const m = []; if (!e.meta.operation) m.push(tt('Operation')); if (!e.meta.element) m.push(tt('Element')); if (!(e.hhour || (e.data.conops && e.data.conops.hhour))) m.push('H-Hour'); return m; };
 
   K.buildPanel = function(){ const div = document.createElement('div'); div.className = 'kMs'; K.render(div); return div; };
@@ -74456,7 +74479,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
           const bar = (it.from && it.to && span) ? `<div class="kMsBarAll" style="left:${pct(pos(it.from))};width:${pct(Math.max(0.004, pos(it.to) - pos(it.from)))}"></div>` : '';
           const hm = it.h && span ? `<div class="kMsH" style="left:${pct(pos(it.h))}" title="H-Hour ${esc(fmtDT(it.h))}"></div>` : '';
           const st = it.starts.map(s => span ? `<div class="kMsStart" style="left:${pct(pos(s.t))}" title="${esc(s.name)} ${esc(fmtDT(s.t))}"></div>` : '').join('');
-          return `<div class="kMsProj${cur ? ' cur' : ''}" data-id="${e.id}">
+          return `<div class="kMsProj${cur ? ' cur' : ''}" data-id="${esc(e.id)}">
             <div class="kMsRow kMsMain"><div class="kMsLbl"><div class="kMsName">${esc(e.name)}${cur ? ` <span class="kMsCur">${tt('geöffnet')}</span>` : ''}</div><div class="kMsSub">${esc(e.meta.element || '–')}${e.meta.variante ? ' · V' + esc(e.meta.variante) : ''} · ${K.chip(e.meta.status)} · ${fmtDT(e.savedAt)}${e.by ? ' · ' + esc(e.by) : ''}${nV ? ' · ' + nV + ' ' + tt('Vermerk(e)') : ''}${miss.length ? ` <span class="kMsMiss" title="${esc(miss.join(', '))}">⚠ ${tt('fehlt')}: ${esc(miss.join(', '))}</span>` : ''}</div>
               <div class="kMsActs"><button type="button" class="kLibBtn" data-act="review" ${cur ? 'disabled' : ''}>🔍 ${tt('Prüfen')}</button><button type="button" class="kLibBtn" data-act="vermerk">✏ ${tt('Vermerk')}</button><select class="kMsStSel" data-act="status">${K.STATUS.map(s => `<option value="${s[0]}"${(e.meta.status || 'entwurf') === s[0] ? ' selected' : ''}>${esc(tt(s[1]))}</option>`).join('')}</select></div></div>
               <div class="kMsLane">${bar}${hm}${st}</div></div>` +
@@ -79811,7 +79834,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     if (collab.connected && K.room){
       const r = K.room; const n = Object.keys(collab.peers || {}).length + 1;
       let txt = ic('layers') + '<b>' + esc(T('Raum')) + ' ' + esc(r.room) + '</b> · ' + n + ' ' + esc(T('im Raum'));
-      if (K.lead && K.rooms){ const tot = (K.rooms.rooms || []).reduce((a, x) => a + (x.n || 0), 0); txt += ' · ' + esc(T('Leitung')) + ': ' + (K.rooms.rooms || []).length + ' ' + esc(T('Räume')) + ', ' + tot + ' ' + esc(T('Teilnehmer')) + (K.open ? ' · ' + esc(T('offen')) : ''); }
+      if (K.lead && K.rooms){ const tot = (K.rooms.rooms || []).reduce((a, x) => a + (parseInt(x && x.n, 10) || 0), 0); txt += ' · ' + esc(T('Leitung')) + ': ' + (K.rooms.rooms || []).length + ' ' + esc(T('Räume')) + ', ' + tot + ' ' + esc(T('Teilnehmer')) + (K.open ? ' · ' + esc(T('offen')) : ''); }
       st.innerHTML = txt; st.hidden = false;
     } else { st.hidden = true; }
   };
@@ -80109,7 +80132,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     if (allowed('t2d') && !isTg) lines.push('<div class="k433Line"><span class="k433Dot on"></span>' + esc(T('Taskforce-Stand wird zur Taskgroup geholt')) + '</div>');
     if (K.tg){
       const vis = Object.values(workLayers).some(wl => wl.tgRead && wl.visible);
-      lines.push('<div class="k433Line"><span class="k433Dot ' + (allowed('d2t') ? 'on' : '') + '"></span><span>' + esc(T('Taskgroup-Stand')) + ' ' + esc(hhmm(K.tg.at)) + ' · ' + K.tg.n + ' ' + esc(objW(K.tg.n)) + ' · ' + esc(T('fixiert')) + '</span>' +
+      lines.push('<div class="k433Line"><span class="k433Dot ' + (allowed('d2t') ? 'on' : '') + '"></span><span>' + esc(T('Taskgroup-Stand')) + ' ' + esc(hhmm(K.tg.at)) + ' · ' + esc(K.tg.n) + ' ' + esc(objW(K.tg.n)) + ' · ' + esc(T('fixiert')) + '</span>' +
         '<button type="button" class="kBtnSec kBtnIconText kSsBtn k433Eye' + (vis ? ' on' : '') + '">' + ic('eye') + '<span>' + esc(vis ? T('Ausblenden') : T('Einblenden')) + '</span></button></div>');
     } else if (allowed('d2t')) lines.push('<div class="k433Line"><span class="k433Dot"></span>' + esc(T('Taskgroup-Stand freigegeben – wird geholt …')) + '</div>');
     box.innerHTML = lines.join('');
@@ -81289,10 +81312,10 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
 
   K.popup = async function(f, layer, ev){
     K.S.popups++; const p = f.properties; const id = p.id; const svc = p.svc || K.serviceOf(id); const d = K.loadRegions(); const sv = d.dienste[svc] || {}; const w = words(); const det = K.detail(id); const lvl = K.levelOf(id);
-    const badge = l => '<span class="avalxBadge" style="background:' + (COL[l] || '#95a5a6') + ';color:' + (l >= 4 ? '#fff' : '#111') + ';width:30px;height:30px;font-size:16px;">' + (l || '–') + '</span>';
-    const part = K.parts(id).map(x => '<span class="k441Part">' + esc(x[0]) + ' ' + x[1] + '</span>').join(' ');
+    const badge = l => '<span class="avalxBadge" style="background:' + (COL[l] || '#95a5a6') + ';color:' + (l >= 4 ? '#fff' : '#111') + ';width:30px;height:30px;font-size:16px;">' + (Number(l) || '–') + '</span>';
+    const part = K.parts(id).map(x => '<span class="k441Part">' + esc(x[0]) + ' ' + (Number(x[1]) || '') + '</span>').join(' ');
     const head = '<div class="k441Pop"><div class="k441Head">' + badge(lvl) + '<div><b>' + esc(p.name || id) + '</b><br><span class="avalxMuted">' + esc(sv.n || svc) + ' · ' + esc(id) + '</span></div></div>' +
-      (lvl ? '<div class="k441Lvl">' + esc(T('Gefahrenstufe')) + ' ' + lvl + ' – ' + esc(w[lvl] || '') + (part ? '<div class="k441Parts">' + part + '</div>' : '') + '</div>' : '<div class="avalxMuted">' + esc(T('Keine Stufe für diesen Tag')) + '</div>') +
+      (lvl ? '<div class="k441Lvl">' + esc(T('Gefahrenstufe')) + ' ' + (Number(lvl) || '') + ' – ' + esc(w[lvl] || '') + (part ? '<div class="k441Parts">' + part + '</div>' : '') + '</div>' : '<div class="avalxMuted">' + esc(T('Keine Stufe für diesen Tag')) + '</div>') +
       '<div class="avalxMuted">' + esc(T('Datum')) + ' ' + esc(K.dateUsed || '–') + (K.ratingsSrc === 'speicher' ? ' · ' + esc(T('aus dem Speicher')) : '') + '</div>' +
       '<div class="k441Body" id="k441PopBody"><span class="avalxMuted">' + esc(T('Bulletin wird geladen …')) + '</span></div>' +
       (sv.w || sv.we ? '<div class="k441Link"><a href="' + esc(sv.w || sv.we) + '" target="_blank" rel="noopener">' + esc(T('Original öffnen')) + ' ↗</a></div>' : '') + '</div>';
@@ -81447,7 +81470,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
       (lvl ? '<div class="k441Lvl">' + esc(T('Höchste Gefahrenstufe heute')) + ' ' + lvl + ' – ' + esc(w[lvl] || '') + '</div>' : '<div class="avalxMuted">' + esc(m && m.highestDanger ? dispOf(m.highestDanger) : T('Keine Prognose')) + '</div>') +
       '<div class="avalxMuted">' + esc(T('aktuelle Prognose')) + (K.metaSrc === 'speicher' ? ' · ' + esc(T('aus dem Speicher')) : '') + '</div>' +
       '<div class="k441Body" id="k443PopBody"><span class="avalxMuted">' + esc(T('Prognose wird geladen …')) + '</span></div>' +
-      '<div class="k441Link"><a href="' + esc((m && (m.url || (m.product && m.product.url))) || K.WEB) + '" target="_blank" rel="noopener">' + esc(T('Original öffnen')) + ' ↗</a></div></div>';
+      '<div class="k441Link"><a href="' + esc((u => (typeof u === 'string' && /^https:\/\//i.test(u)) ? u : K.WEB)(m && (m.url || (m.product && m.product.url)))) + '" target="_blank" rel="noopener">' + esc(T('Original öffnen')) + ' ↗</a></div></div>';
     const pop = L.popup({ maxWidth: 400, maxHeight: 480, className: 'k441PopWrap' }).setLatLng(ev && ev.latlng ? ev.latlng : layer.getBounds().getCenter()).setContent(wrap).openOn(map);
     const body = wrap.querySelector('#k443PopBody');
     const pid = m && m.product && m.product.id; if (!pid){ body.innerHTML = '<span class="avalxMuted">' + esc(T('Für dieses Gebiet liegt keine Prognose vor.')) + '</span>'; return; }
@@ -81562,7 +81585,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
       (p.warning && p.warning.product ? '<div class="k444Warn">⚠ ' + esc(T('Lawinenwarnung aktiv')) + '</div>' : '') +
       '<div class="avalxMuted">' + (p.start_date ? esc(T('gültig')) + ' ' + esc(dtg(p.start_date)) + ' – ' + esc(dtg(p.end_date)) : esc(T('aktuelle Prognose'))) + (K.src === 'speicher' ? ' · ' + esc(T('aus dem Speicher')) : '') + '</div>' +
       '<div class="k441Body" id="k444PopBody"><span class="avalxMuted">' + esc(T('Prognose wird geladen …')) + '</span></div>' +
-      '<div class="k441Link"><a href="' + esc(p.link || p.center_link || K.WEB) + '" target="_blank" rel="noopener">' + esc(T('Original öffnen')) + ' ↗</a></div></div>';
+      '<div class="k441Link"><a href="' + esc((u => (typeof u === 'string' && /^https:\/\//i.test(u)) ? u : K.WEB)(p.link || p.center_link)) + '" target="_blank" rel="noopener">' + esc(T('Original öffnen')) + ' ↗</a></div></div>';
     const pop = L.popup({ maxWidth: 400, maxHeight: 480, className: 'k441PopWrap' }).setLatLng(ev && ev.latlng ? ev.latlng : layer.getBounds().getCenter()).setContent(wrap).openOn(map);
     const body = wrap.querySelector('#k444PopBody');
     if (!p.center_id || f.id == null){ body.innerHTML = '<span class="avalxMuted">' + esc(T('Für dieses Gebiet liegt keine Prognose vor.')) + '</span>'; return; }
@@ -83416,7 +83439,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     if (!list.length) ul.innerHTML = '<li class="kXHint">' + esc(T('Noch keine Elemente. Eigenes GPS (Freigabe «Standort teilen»), Teilnehmer der Sitzung und Mesh-Knoten erscheinen hier; «Position von Hand» trägt ein Element vom Funk ein.')) + '</li>';
     list.forEach(o => { const lg = o.attrs.lage; const st = K.stateOf(o); const mo = K.motion(o); const soll = K.sollOf(o); const li = el('li', 'kLgBefRow kLgPRow kLgP-' + st); li.dataset.rz = lg.rufzeichen;
       li.innerHTML = '<div class="kLgBefMain"><span class="kLgPDot kLgP-' + st + '"></span><b>' + esc(lg.rufzeichen) + '</b>' + (lg.rolle ? ' <span class="avalxMuted">' + esc(lg.rolle) + '</span>' : '') + ' <span class="kChip kLgZ kLgPSt-' + st + '">' + esc(T(K.ST[st])) + '</span>' +
-        '<div class="avalxMuted">' + esc(K.ageTx(o)) + ' · ' + esc(T(K.QUELLE[lg.quelle] || lg.quelle)) + (lg.acc != null ? ' · ±' + lg.acc + ' m' : '') + (mo && mo.kmh >= 0.5 ? ' · ' + mo.kmh.toFixed(1).replace('.', ',') + ' km/h' + (mo.brg != null ? ' ' + Math.round(mo.brg) + '°' : '') : '') + '</div>' +
+        '<div class="avalxMuted">' + esc(K.ageTx(o)) + ' · ' + esc(T(K.QUELLE[lg.quelle] || lg.quelle)) + (lg.acc != null ? ' · ±' + esc(lg.acc) + ' m' : '') + (mo && mo.kmh >= 0.5 ? ' · ' + mo.kmh.toFixed(1).replace('.', ',') + ' km/h' + (mo.brg != null ? ' ' + Math.round(mo.brg) + '°' : '') : '') + '</div>' +
         '<div class="kLgPSoll">' + (soll ? esc(T('SOLL')) + ' «' + esc(soll.name) + '»: ' + esc(fmtM(soll.dist)) : (plans.length ? esc(T('kein Plan-Bezug')) : '')) + (plans.length ? '<select class="kLgPSollSel" title="' + esc(T('Plan-Objekt als SOLL wählen')) + '"><option value="">' + esc(T('automatisch (Name)')) + '</option>' + plans.map(p => '<option value="' + esc(p.name) + '"' + (lg.soll === p.name ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' : '') + '</div></div>' +
         '<div class="kLgBefBtns"><button type="button" class="kBtnSec" data-a="center" title="' + esc(T('Zentrieren')) + '">' + ic('target') + '</button><button type="button" class="kBtnSec" data-a="hand" title="' + esc(T('Position von Hand')) + '">' + ic('pin') + '</button><button type="button" class="kBtnDanger" data-a="remove" title="' + esc(T('Element entfernen')) + '">' + ic('x') + '</button></div>';
       li.querySelector('.kLgBefMain').addEventListener('click', ev => { if (ev.target.closest('select')) return; const ll = K.ll(o); if (ll) map.panTo(ll); });
@@ -83565,7 +83588,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
   K.ist = ev => { const d = K.doc(); return (d && d.ist && d.ist[ev.id]) || null; };
 
   K.clockState = function(ev, now){
-    const i = K.ist(ev); if (i && i.z) return i.z; now = now || K.now(); const f = new Date(ev.from), t = ev.to ? new Date(ev.to) : null;
+    const i = K.ist(ev); if (i && i.z) return String(i.z).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'offen'; now = now || K.now(); const f = new Date(ev.from), t = ev.to ? new Date(ev.to) : null;
     if (now < f) return 'offen'; if (t && now >= t) return 'ueberfaellig'; if (!t && now >= f) return 'ueberfaellig'; return 'faellig';
   };
 
@@ -83592,7 +83615,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     const next = evs.find(ev => K.stateOf(ev, now) === 'offen' && new Date(ev.from) >= new Date(cur.from)); if (next) K.setState(next, 'laeuft');
     toast(T('Phase erreicht') + ': ' + (cur.text || cur.kind) + (next ? ' → ' + (next.text || next.kind) : '')); return cur;
   };
-  K.deviation = function(ev){ const i = K.ist(ev); if (!i) return null; const soll = ev.to ? new Date(ev.to) : new Date(ev.from); if (i.istTo) return Math.round((new Date(i.istTo) - soll) / 60000); if (i.istFrom) return Math.round((new Date(i.istFrom) - new Date(ev.from)) / 60000) + (i.delay || 0); return i.delay || null; };
+  K.deviation = function(ev){ const i = K.ist(ev); if (!i) return null; const soll = ev.to ? new Date(ev.to) : new Date(ev.from); if (i.istTo) return Math.round((new Date(i.istTo) - soll) / 60000); if (i.istFrom) return Math.round((new Date(i.istFrom) - new Date(ev.from)) / 60000) + (+i.delay || 0); return +i.delay || null; };
   K.elState = function(e){ const evs = K.events().filter(ev => ev.el === e.id && ev.row === 'MOBILITY'); let worst = null; evs.forEach(ev => { const dv = K.deviation(ev); if (dv != null && (worst == null || Math.abs(dv) > Math.abs(worst))) worst = dv; }); const st = evs.some(ev => ['verzoegert', 'ueberfaellig'].indexOf(K.stateOf(ev)) >= 0) ? 'verzoegert' : evs.some(ev => K.stateOf(ev) === 'laeuft') ? 'laeuft' : evs.length && evs.every(ev => K.stateOf(ev) === 'erledigt') ? 'erledigt' : evs.some(ev => K.stateOf(ev) === 'geplant') ? 'geplant' : 'offen'; return { st, dev: worst }; };
 
   K.addElement = function(name, group){ const s = K.sync(); if (!s) return null; const ex = s.elements.find(e => e.name === name); if (ex) return ex; const e = { id: uid('e'), name, group: group || name, rid: '' }; s.elements.push(e); K.touchDoc(); return e; };
@@ -83735,7 +83758,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     const dp = ev.kind === 'Entscheid' || /entscheid/i.test(ev.kind || '');
     let html = '';
     if (dp) html += '<div class="kLgSyDp kLgSyB-' + esc(st) + (i && i.ent ? ' kLgSyEnt-' + esc(i.ent) : '') + '" data-ev="' + esc(ev.id) + '" style="left:calc(' + x0 + '% - 8px)" title="' + esc(ev.text) + '"></div><div class="kLgSyDpL" style="left:' + x0 + '%">' + esc(ev.text || 'EP') + (i && i.ent ? ' · ' + esc(i.ent === 'weiter' ? T('Weiter') : T('Abbruch')) : '') + '</div>';
-    else { const w = x1 != null ? Math.max(0.6, x1 - x0) : 1.2; html += '<div class="kLgSyBar kLgSyB-' + esc(st) + '" data-ev="' + esc(ev.id) + '" style="left:' + x0 + '%;width:' + w + '%;background:#' + esc(k.c || 'E7E6E6') + '" title="' + esc((ev.text || ev.kind) + ' · ' + hhmm(new Date(ev.from)) + (ev.to ? '–' + hhmm(new Date(ev.to)) : '')) + '">' + esc(ev.text || ev.kind) + '</div>'; }
+    else { const w = x1 != null ? Math.max(0.6, x1 - x0) : 1.2; html += '<div class="kLgSyBar kLgSyB-' + esc(st) + '" data-ev="' + esc(ev.id) + '" style="left:' + x0 + '%;width:' + w + '%;background:#' + (/^[0-9a-f]{3,8}$/i.test(k.c) ? k.c : 'E7E6E6') + '" title="' + esc((ev.text || ev.kind) + ' · ' + hhmm(new Date(ev.from)) + (ev.to ? '–' + hhmm(new Date(ev.to)) : '')) + '">' + esc(ev.text || ev.kind) + '</div>'; }
     if (i && (i.istFrom || i.istTo)){ const it = new Date(i.istTo || i.istFrom); const xi = K.x(it, win); if (xi >= 0 && xi <= 100){ const dv = K.deviation(ev); html += '<div class="kLgSyIst' + (dv != null && dv > 5 ? ' late' : '') + '" style="left:' + xi + '%">IST ' + hhmm(it) + (dv != null ? ' (' + (dv > 0 ? '+' : '') + dv + ')' : '') + '</div>'; } }
     return html;
   };
@@ -83744,7 +83767,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     const old = $('kLgSyPop'); if (old) old.remove(); K.sel = ev.id; const band = $('kLgSyncBand'); if (!band) return; const e = K.elById(ev.el); const i = K.ist(ev) || {}; const st = K.stateOf(ev); const dv = K.deviation(ev); const dp = ev.kind === 'Entscheid' || /entscheid/i.test(ev.kind || '');
     const pop = el('div', 'kLgSyPop'); pop.id = 'kLgSyPop';
     pop.innerHTML = '<b class="kLgSyPT">' + esc(e ? e.name : '') + ' · ' + esc(ev.text || ev.kind) + '</b><div class="kLgSyKv"><span>' + esc(T('SOLL')) + '</span><span>' + hhmm(new Date(ev.from)) + (ev.to ? ' – ' + hhmm(new Date(ev.to)) : '') + (K.H() ? ' (' + esc(K.hTx(new Date(ev.from))) + (ev.to ? ' – ' + esc(K.hTx(new Date(ev.to))) : '') + ')' : '') + '</span>' +
-      '<span>' + esc(T('IST')) + '</span><span>' + (i.istFrom ? esc(T('ab')) + ' ' + hhmm(new Date(i.istFrom)) : '–') + (i.istTo ? ' · ' + esc(T('bis')) + ' ' + hhmm(new Date(i.istTo)) : '') + (i.delay ? ' · +' + i.delay + ' min' : '') + '</span>' +
+      '<span>' + esc(T('IST')) + '</span><span>' + (i.istFrom ? esc(T('ab')) + ' ' + hhmm(new Date(i.istFrom)) : '–') + (i.istTo ? ' · ' + esc(T('bis')) + ' ' + hhmm(new Date(i.istTo)) : '') + (i.delay ? ' · +' + esc(i.delay) + ' min' : '') + '</span>' +
       '<span>' + esc(T('Zustand')) + '</span><span class="kChip kLgZ kLgSySt-' + st + '">' + esc(T(K.Z[st] || st)) + '</span>' + (dv != null ? '<span>' + esc(T('Abweichung')) + '</span><span>' + (dv > 0 ? '−' : '+') + Math.abs(dv) + ' min ' + esc(dv > 0 ? T('hinter Plan') : T('vor Plan')) + '</span>' : '') +
       (i.by ? '<span>' + esc(T('Quelle')) + '</span><span>' + esc(i.by) + ' ' + esc(i.t ? hhmm(new Date(i.t)) : '') + '</span>' : '') + (ev.origin ? '<span>' + esc(T('Herkunft')) + '</span><span>' + esc(ev.origin) + '</span>' : '') + (i.note ? '<span>' + esc(T('Bemerkung')) + '</span><span>' + esc(i.note) + '</span>' : '') + '</div>' +
       '<div class="kLgSyActs">' + (dp ? '<button type="button" class="kBtnPri" data-a="weiter">' + esc(T('Entschieden: Weiter')) + '</button><button type="button" class="kBtnSec" data-a="abbruch">' + esc(T('Abbruch')) + '</button>' : '<button type="button" class="kBtnPri" data-a="erledigt">' + ic('check') + ' ' + esc(T('Erreicht')) + '</button><button type="button" class="kBtnSec" data-a="laeuft">' + ic('play') + ' ' + esc(T('Läuft')) + '</button><button type="button" class="kBtnSec" data-a="d15">+15 min</button><button type="button" class="kBtnSec" data-a="d30">+30 min</button>') +
@@ -83765,7 +83788,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
   K.openAdd = function(preEl){
     const els = K.elements(); const kinds = K.kinds();
     const w = dlg('kLgSyAdd', T('Eintrag in die Laufmatrix'), () => { const x = el('div', 'kLgSyDlg'); x.innerHTML = '<div class="kFields k2"><label class="kField"><span class="kFieldLbl">' + esc(T('Element')) + '</span><select id="kLgSyAEl">' + els.map(e => '<option value="' + esc(e.id) + '"' + (preEl === e.id ? ' selected' : '') + '>' + esc(e.name) + '</option>').join('') + '<option value="__new">' + esc(T('Neues Element …')) + '</option></select><input type="text" id="kLgSyANew" placeholder="' + esc(T('Name des neuen Elements')) + '" hidden></label><label class="kField"><span class="kFieldLbl">' + esc(T('Zeile')) + '</span><select id="kLgSyARow">' + K.ROWS.map(r => '<option>' + r + '</option>').join('') + '</select></label></div>' +
-      '<div class="kField kFieldWide"><span class="kFieldLbl">' + esc(T('Art')) + '</span><div class="kLgMChips" id="kLgSyAKind">' + kinds.map(k => '<button type="button" class="kChip kLgMChip' + (k.k === 'Marsch' ? ' on' : '') + '" data-v="' + esc(k.k) + '" style="--kc:#' + esc(k.c) + '">' + esc(k.k) + '</button>').join('') + '</div></div>' +
+      '<div class="kField kFieldWide"><span class="kFieldLbl">' + esc(T('Art')) + '</span><div class="kLgMChips" id="kLgSyAKind">' + kinds.map(k => '<button type="button" class="kChip kLgMChip' + (k.k === 'Marsch' ? ' on' : '') + '" data-v="' + esc(k.k) + '" style="--kc:#' + (/^[0-9a-f]{3,8}$/i.test(k.c) ? k.c : 'E7E6E6') + '">' + esc(k.k) + '</button>').join('') + '</div></div>' +
       K.timeInputs('kLgSyAT') + '<div class="kFields k2"><label class="kField"><span class="kFieldLbl">' + esc(T('Dauer (min, leer = Zeitpunkt)')) + '</span><input type="number" id="kLgSyADur" min="0" step="5" value="60"></label><label class="kField"><span class="kFieldLbl">' + esc(T('Text')) + '</span><input type="text" id="kLgSyATx" placeholder="' + esc(T('z. B. Verschiebung zum Sammelpunkt Pt 1500')) + '"></label></div>' +
       '<label class="kField kSwitchRow"><input type="checkbox" class="kSwitch" id="kLgSyABef"><span>' + esc(T('Als Befehl an das Element (Fünf-Punkte-Befehl mit Zeit)')) + '</span></label>' +
       '<div class="kActions kLgBefActs"><button type="button" class="kBtnPri kBtnIconText" id="kLgSyAOk">' + ic('check') + '<span>' + esc(T('Eintragen')) + '</span></button><button type="button" class="kBtnSec" id="kLgSyACancel">' + esc(T('Abbrechen')) + '</button></div>'; return x; });
@@ -83956,7 +83979,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
       row('Ustü', 'Material', '% je Patrouille · Liste Soll/Ist/Fehlmenge', (n, c, tf) => { const l = (tf.matListe || []).filter(m => m.soll > 0 && m.ist != null && m.ist < m.soll); return (c.matPct != null ? stChip(c.material) + ' <b>' + c.matPct + ' %</b>' : '<span class="avalxMuted">–</span>') + (l.length ? '<div class="kLgStTiny kLgStStale">' + esc(l.map(m => m.name + ' ' + m.ist + '/' + m.soll + ' (−' + (m.soll - m.ist) + ')').join(' · ')) + '</div>' : ''); }) +
       row('Ustü', 'Schlüsselgüter', 'Reichweite geschätzt (h) · Verpflegung %', (n, c, tf) => { const g = Object.keys(tf.guet || {}).filter(k => tf.guet[k] != null && tf.guet[k] !== ''); const vp = K.pats(tf).map(p => tf.pat[p].vpf).filter(v => v != null); if (!g.length && !vp.length) return '<span class="avalxMuted">–</span>'; return stChip(c.gueter) + '<div class="kLgStTiny">' + esc(g.map(k => k.replace(/ \(.*\)/, '') + (+tf.guet[k] >= 48 ? ' > 48 h' : ' ' + tf.guet[k] + ' h')).join(' · ') + (vp.length ? (g.length ? ' · ' : '') + T('Vpf') + ' ' + Math.min.apply(null, vp) + ' %' : '')) + '</div>'; }) +
       row('Ustü', 'Munition', '% je Typ (schwächster Typ)', (n, c, tf) => { if (c.munPct == null) return '<span class="avalxMuted">–</span>'; const byT = {}; K.pats(tf).forEach(p => Object.keys(tf.pat[p].munTyp || {}).forEach(k => { const m = tf.pat[p].munTyp[k]; if (m && m.pct != null && (byT[k] == null || +m.pct < byT[k])) byT[k] = +m.pct; })); return stChip(c.munition) + ' <b>' + c.munPct + ' %</b><div class="kLgStTiny">' + esc(Object.keys(byT).map(k => k + ' ' + byT[k] + ' %').join(' · ')) + '</div>'; }) +
-      row('Ustü', 'Übermittlung', 'THREE gut · TWO genügend · ONE unbrauchbar', (n, c, tf) => { const u = tf.uem || {}; const ks = (kat.netze || []).filter(k => u[k]); if (!ks.length) return '<span class="avalxMuted">–</span>'; return stChip(c.uem) + '<div class="kLgStNetz">' + ks.map(k => '<span><i class="kLgStDots kLgStDots-' + u[k] + '"><b></b><b></b><b></b></i>' + esc(k) + '</span>').join('') + '</div>'; }) +
+      row('Ustü', 'Übermittlung', 'THREE gut · TWO genügend · ONE unbrauchbar', (n, c, tf) => { const u = tf.uem || {}; const ks = (kat.netze || []).filter(k => u[k]); if (!ks.length) return '<span class="avalxMuted">–</span>'; return stChip(c.uem) + '<div class="kLgStNetz">' + ks.map(k => '<span><i class="kLgStDots kLgStDots-' + esc(u[k]) + '"><b></b><b></b><b></b></i>' + esc(k) + '</span>').join('') + '</div>'; }) +
       row('Bem', 'Besondere Bemerkungen', '', (n, c, tf) => '<div class="kLgStTiny kLgStTx">' + esc(tf.bem || '–') + '</div>', 1) +
       '</tbody></table></div><div class="kLgSyLeg">' + [1, 2, 3, 4].map(s => '<span>' + stChip(s) + '</span>').join('') + '<span>' + esc(T('Verfügbarkeit')) + ': <span class="kLgStVf kLgStVf-verfuegbar"></span>' + esc(T('verfügbar')) + ' · <span class="kLgStVf kLgStVf-zugewiesen"></span>' + esc(T('zugewiesen > 50 %')) + ' · <span class="kLgStVf kLgStVf-feld"></span>' + esc(T('im Feld')) + '</span><span>' + esc(T('Zelle oder Spaltenkopf anklicken → Mitteltabelle und Vorgaben der Taskforce')) + '</span></div>';
     band.innerHTML = html; K.wireHead(band);
@@ -84385,7 +84408,7 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
     const dp = ev.kind === 'Entscheid' || /entscheid/i.test(ev.kind || ''); const tt = (ev.text || ev.kind) + ' · ' + new Date(ev.from).toLocaleString('de-CH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (ev.to ? ' – ' + hhmm(new Date(ev.to)) : '') + (LM.H() ? ' · ' + LM.hTx(new Date(ev.from)) : '');
     let html = '';
     if (dp) html += '<div class="kLgSyDp kLgSyB-' + esc(st) + (i && i.ent ? ' kLgSyEnt-' + esc(i.ent) : '') + '" data-ev="' + esc(ev.id) + '" style="left:calc(' + x0 + '% - 8px)" title="' + esc(tt) + '"></div><div class="kLgSyDpL" style="left:' + x0 + '%">' + esc(ev.text || 'EP') + (i && i.ent ? ' · ' + esc(i.ent === 'weiter' ? T('Weiter') : T('Abbruch')) : '') + '</div>';
-    else { const l = Math.max(0, x0); const r = x1 != null ? Math.min(100, x1) : Math.min(100, x0 + 0.6); const w = Math.max(0.35, r - l); html += '<div class="kLgSyBar kLgSyB-' + esc(st) + (w < 2.2 ? ' kLgSyNarrow' : '') + '" data-ev="' + esc(ev.id) + '" style="left:' + l + '%;width:' + w + '%;background:#' + esc(k.c || 'E7E6E6') + '" title="' + esc(tt) + '"><span>' + esc(ev.text || ev.kind) + '</span></div>'; }
+    else { const l = Math.max(0, x0); const r = x1 != null ? Math.min(100, x1) : Math.min(100, x0 + 0.6); const w = Math.max(0.35, r - l); html += '<div class="kLgSyBar kLgSyB-' + esc(st) + (w < 2.2 ? ' kLgSyNarrow' : '') + '" data-ev="' + esc(ev.id) + '" style="left:' + l + '%;width:' + w + '%;background:#' + (/^[0-9a-f]{3,8}$/i.test(k.c) ? k.c : 'E7E6E6') + '" title="' + esc(tt) + '"><span>' + esc(ev.text || ev.kind) + '</span></div>'; }
     if (i && (i.istFrom || i.istTo)){ const it = new Date(i.istTo || i.istFrom); const xi = pct(it, win); if (xi >= 0 && xi <= 100){ const dv = LM.deviation(ev); html += '<div class="kLgSyIst' + (dv != null && dv > 5 ? ' late' : '') + '" style="left:' + xi + '%">IST ' + hhmm(it) + (dv != null ? ' (' + (dv > 0 ? '+' : '') + dv + ')' : '') + '</div>'; } }
     return html;
   };
@@ -86481,11 +86504,11 @@ const LF_ICON_TEXT = {"1":["sonnig","ensoleillé","soleggiato","sunny"],"2":["zi
   window.routeMeteoHtml = function(wx){
     if (!wx || !wx.rows) return '';
     const tag = new Date(wx.planDate + 'T12:00:00').toLocaleDateString('de-CH'); const zeit = r => { const m = r.min != null ? r.min : wx.startMin; return m != null ? HM(m) : '–'; };
-    const pkt = r => esc(T(r.label)) + (r.elev != null ? '<br><span class="rpNote">' + r.elev + ' m</span>' : '');
+    const pkt = r => esc(T(r.label)) + (r.elev != null ? '<br><span class="rpNote">' + esc(r.elev) + ' m</span>' : '');
     if (wx.src === 'ms'){
       let h = `<div class="rpNote rvWxSrc">${esc(T('Planungstag'))} ${esc(tag)} · ${esc(T('Tageswerte von MeteoSchweiz (Lokalprognose) am nächsten Prognosepunkt'))}${wx.grund ? ' – ' + esc(wx.grund) : ''}</div><table class="rpTbl rvWxTbl rvWxMs"><thead><tr><th>${esc(T('Punkt'))}</th><th>${esc(T('Zeit'))}</th><th>${esc(T('Prognosepunkt'))}</th><th>${esc(T('Tag'))}</th></tr></thead><tbody>`;
       wx.rows.forEach(r => { if (r.err || !r.ms){ h += `<tr><td>${pkt(r)}</td><td class="c">${zeit(r)}</td><td colspan="2" class="rpNote">${esc(T('nicht verfügbar'))}${r.err ? ' (' + esc(r.err) + ')' : ''}</td></tr>`; return; }
-        const m = r.ms; h += `<tr><td>${pkt(r)}</td><td class="c">${zeit(r)}</td><td class="rvWxCell">${esc(m.name)}<br><span class="rpNote">${m.elev != null ? m.elev + ' m' : ''}${m.distM != null ? ' · ' + (m.distM / 1000).toFixed(1) + ' km' : ''}</span></td><td class="rvWxCell">${esc(m.text || '–')}, ${m.tn != null ? Math.round(m.tn) : '–'} | ${m.tx != null ? Math.round(m.tx) : '–'} °C, ${esc(msNied(m))}</td></tr>`; });
+        const m = r.ms; h += `<tr><td>${pkt(r)}</td><td class="c">${zeit(r)}</td><td class="rvWxCell">${esc(m.name)}<br><span class="rpNote">${m.elev != null ? esc(m.elev) + ' m' : ''}${m.distM != null ? ' · ' + (m.distM / 1000).toFixed(1) + ' km' : ''}</span></td><td class="rvWxCell">${esc(m.text || '–')}, ${m.tn != null ? Math.round(m.tn) : '–'} | ${m.tx != null ? Math.round(m.tx) : '–'} °C, ${esc(msNied(m))}</td></tr>`; });
       return h + '</tbody></table>';
     }
     let h = `<div class="rpNote rvWxSrc">${esc(T('Planungstag'))} ${esc(tag)} · ${esc(T('Stundenwerte zur geplanten Durchgangszeit'))} · Open-Meteo (ICON-CH/MeteoSchweiz)</div><table class="rpTbl rvWxTbl"><thead><tr><th>${esc(T('Punkt'))}</th><th>${esc(T('Zeit'))}</th><th>${esc(T('Zur Durchgangszeit'))}</th><th>${esc(T('Tag'))}</th></tr></thead><tbody>`;
@@ -87275,7 +87298,7 @@ czm_material czm_getMaterial(czm_materialInput materialInput){
   K.liste = function(obj){ if (!Array.isArray(obj.aufnahmen)) obj.aufnahmen = []; return obj.aufnahmen; };
 
   K.lager = function(){ const x = (window.__kProjectExtra && typeof window.__kProjectExtra === 'object') ? window.__kProjectExtra : (window.__kProjectExtra = {}); if (!x.aufnahmen3d || typeof x.aufnahmen3d !== 'object') x.aufnahmen3d = {}; return x.aufnahmen3d; };
-  K.bild = function(a){ try { const x = window.__kProjectExtra; const b = x && x.aufnahmen3d && a && x.aufnahmen3d[a.id]; return (typeof b === 'string' && b.indexOf('data:image/') === 0) ? b : ''; } catch(e){ return ''; } };
+  K.bild = function(a){ try { const x = window.__kProjectExtra; const b = x && x.aufnahmen3d && a && x.aufnahmen3d[a.id]; return (typeof b === 'string' && b.indexOf('data:image/') === 0) ? __kT574.bild(b) : ''; } catch(e){ return ''; } };
   K.fuersPdf = function(obj){ return (Array.isArray(obj && obj.aufnahmen) ? obj.aufnahmen : []).filter(a => a && a.pdf !== false && K.bild(a)).slice(0, K.MAX); };
 
   K.aufraeumen = function(){
